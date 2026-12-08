@@ -52,19 +52,22 @@
     width: 12px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--rahmen);
   }
   [data-stufe="KI"] #fadenkreuz { --rahmen: var(--signal); }
-  /* Lupe: zeigt genau das Messfeld, das das Modell gerade bewertet. */
-  #leinwand {
-    position: absolute; top: 12px; left: 12px; width: 28cqmin; aspect-ratio: 1; pointer-events: none;
-    border: 1.5px solid rgb(255 255 255 / .75); border-radius: 8px; background: var(--fenster);
-    transition: border-color 180ms var(--ease);
+  /* Gegenstands-Rahmen: alle Treffer zart, der im Fadenkreuz kräftig, bei Stufe KI in Signalfarbe. */
+  #rahmen { position: absolute; inset: 0; pointer-events: none; }
+  .gegenstand { position: absolute; border: 1px solid rgb(255 255 255 / .6); border-radius: 2px; }
+  .gegenstand span {
+    position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 0 0 2px 0;
+    font-size: 12px; line-height: 16px; color: #fff; background: rgb(22 22 21 / .75); white-space: nowrap;
   }
-  [data-stufe="KI"] #leinwand { border-color: var(--signal); }
+  .gegenstand.ziel { border: 1.5px solid #fff; }
+  [data-stufe="KI"] .gegenstand.ziel { border-color: var(--signal); }
   #hinweis {
     position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; text-align: center;
     font-size: 13px; line-height: 20px; color: rgb(255 255 255 / .7);
   }
 
   #anzeige { grid-area: anzeige; padding: 24px 20px 0; }
+  #name { min-height: 20px; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-2); }
   #messwert { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
   #wert { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #zahl { font-size: clamp(64px, 22vw, 112px); line-height: 1; font-weight: 400; letter-spacing: -0.03em; color: var(--text-2); transition: color 180ms var(--ease); }
@@ -124,12 +127,14 @@
   <div id="sucher">
     <video id="video" playsinline muted hidden></video>
     <img id="bild" alt="Hochgeladenes Bild" hidden>
+    <div id="rahmen" aria-hidden="true"></div>
     <div id="fadenkreuz"></div>
-    <canvas id="leinwand" width="224" height="224" role="img" aria-label="Messfeld: was gerade bewertet wird" hidden></canvas>
+    <canvas id="leinwand" width="224" height="224" hidden></canvas>
     <p id="hinweis">Kamera oder Bild wählen<br>Zielen und abdrücken: Tippen, Leertaste oder Enter</p>
   </div>
 
   <section id="anzeige" aria-live="polite" aria-label="Messwert">
+    <p id="name"></p>
     <div id="messwert">
       <div id="wert"><span id="zahl">0</span><span class="einheit">% KI</span></div>
       <div id="urteil">Keine Messung</div>
@@ -153,13 +158,16 @@
   import { pipeline, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 
   const MODELL = 'onnx-community/SMOGY-Ai-images-detector-ONNX';
+  const ERKENNER = 'onnx-community/dfine_s_coco-ONNX'; // Gegenstände, COCO-80, q8 ~11 MB (nano-Export liefert Doppel-Treffer)
   const SCHWELLE_KI = 0.70;
   const SCHWELLE_UNKLAR = 0.40;
   const HALTEZEIT_MS = 2500; // so lange bleibt ein abgedrückter Messwert stehen
 
   const $ = (id) => document.getElementById(id);
-  const [video, bild, fadenkreuz, hinweis, leinwand] = ['video', 'bild', 'fadenkreuz', 'hinweis', 'leinwand'].map($);
+  const [sucher, video, bild, fadenkreuz, hinweis, leinwand] = ['sucher', 'video', 'bild', 'fadenkreuz', 'hinweis', 'leinwand'].map($);
   const ctx = leinwand.getContext('2d', { willReadFrequently: true });
+  const szene = document.createElement('canvas'); // sichtbarer Ausschnitt für die Gegenstandserkennung
+  const sctx = szene.getContext('2d', { willReadFrequently: true });
 
   function stufe(p) {
     return p >= SCHWELLE_KI ? 'KI' : p >= SCHWELLE_UNKLAR ? 'Unklar' : 'Nicht KI';
@@ -169,6 +177,45 @@
     'Stufen-Logik kaputt'
   );
 
+  // Ziel = kleinster Gegenstand, dessen Rahmen die Mitte (Fadenkreuz) enthält. Boxen relativ 0…1.
+  function zielObjekt(objekte) {
+    const flaeche = ({ box: k }) => (k.xmax - k.xmin) * (k.ymax - k.ymin);
+    return objekte
+      .filter(({ box: k }) => k.xmin <= 0.5 && k.xmax >= 0.5 && k.ymin <= 0.5 && k.ymax >= 0.5)
+      .sort((a, b) => flaeche(a) - flaeche(b))[0] ?? null;
+  }
+  {
+    const o = (xmin, ymin, xmax, ymax) => ({ box: { xmin, ymin, xmax, ymax } });
+    const tisch = o(0, 0.3, 1, 1), tasse = o(0.4, 0.4, 0.6, 0.6), stuhl = o(0, 0, 0.3, 0.3);
+    console.assert(
+      zielObjekt([tisch, tasse, stuhl]) === tasse && zielObjekt([tisch, stuhl]) === tisch && zielObjekt([stuhl]) === null,
+      'Ziel-Logik kaputt'
+    );
+  }
+
+  // COCO-Labels des Modells auf Deutsch. Schlüssel ohne Leerzeichen und klein, weil das Modell beides mischt.
+  const DEUTSCH = {
+    person: 'Person', bicycle: 'Fahrrad', car: 'Auto', motorbike: 'Motorrad',
+    aeroplane: 'Flugzeug', bus: 'Bus', train: 'Zug', truck: 'Lkw', boat: 'Boot',
+    trafficlight: 'Ampel', firehydrant: 'Hydrant', stopsign: 'Stoppschild', parkingmeter: 'Parkuhr', bench: 'Bank',
+    bird: 'Vogel', cat: 'Katze', dog: 'Hund', horse: 'Pferd', sheep: 'Schaf', cow: 'Kuh', elephant: 'Elefant',
+    bear: 'Bär', zebra: 'Zebra', giraffe: 'Giraffe', backpack: 'Rucksack', umbrella: 'Regenschirm',
+    handbag: 'Handtasche', tie: 'Krawatte', suitcase: 'Koffer', frisbee: 'Frisbee', skis: 'Ski',
+    snowboard: 'Snowboard', sportsball: 'Ball', kite: 'Drachen', baseballbat: 'Baseballschläger',
+    baseballglove: 'Baseballhandschuh', skateboard: 'Skateboard', surfboard: 'Surfbrett',
+    tennisracket: 'Tennisschläger', bottle: 'Flasche', wineglass: 'Weinglas', cup: 'Tasse', fork: 'Gabel',
+    knife: 'Messer', spoon: 'Löffel', bowl: 'Schüssel', banana: 'Banane', apple: 'Apfel', sandwich: 'Sandwich',
+    orange: 'Orange', broccoli: 'Brokkoli', carrot: 'Karotte', hotdog: 'Hotdog', pizza: 'Pizza', donut: 'Donut',
+    cake: 'Kuchen', chair: 'Stuhl', sofa: 'Sofa', pottedplant: 'Topfpflanze', bed: 'Bett',
+    diningtable: 'Tisch', toilet: 'Toilette', tvmonitor: 'Bildschirm', laptop: 'Laptop',
+    mouse: 'Maus', remote: 'Fernbedienung', keyboard: 'Tastatur', cellphone: 'Handy', microwave: 'Mikrowelle',
+    oven: 'Backofen', toaster: 'Toaster', sink: 'Spüle', refrigerator: 'Kühlschrank', book: 'Buch', clock: 'Uhr',
+    vase: 'Vase', scissors: 'Schere', teddybear: 'Teddybär', hairdrier: 'Föhn',
+    toothbrush: 'Zahnbürste',
+  };
+  const deutsch = (label) => DEUTSCH[label.toLowerCase().replaceAll(' ', '')] ?? label;
+  console.assert(deutsch('dining table') === 'Tisch' && deutsch('cell phone') === 'Handy' && deutsch('xyz') === 'xyz', 'Namen kaputt');
+
   const status = (text) => { $('status').textContent = text; };
 
   // --- Erkennung -----------------------------------------------------------
@@ -176,12 +223,16 @@
   const bereit = pipeline('image-classification', MODELL, {
     dtype: 'q8',
     progress_callback: (p) => {
-      if (p.status === 'progress' && p.file.endsWith('.onnx')) status(`Modell lädt … ${Math.round(p.progress)} %`);
+      if (p.status === 'progress' && p.name === MODELL && p.file.endsWith('.onnx')) status(`Modell lädt … ${Math.round(p.progress)} %`);
     },
   }).then(
     (k) => { klassifikator = k; status('Bereit'); $('abzug').disabled = false; },
     (e) => { console.error(e); status('Modell konnte nicht laden – Netz prüfen und neu laden'); }
   );
+
+  // Gegenstandserkennung ist Beiwerk: fällt sie aus, misst das Gerät trotzdem.
+  let erkenner = null;
+  pipeline('object-detection', ERKENNER, { dtype: 'q8' }).then((e) => { erkenner = e; }, console.error);
 
   // Engine tauschen (z. B. Cloud-Dienst): nur diese Funktion ersetzen. Canvas rein, 0…1 raus.
   async function kiWahrscheinlichkeit(canvas) {
@@ -189,25 +240,97 @@
     return ergebnis.find((e) => e.label === 'artificial')?.score ?? 0;
   }
 
-  // Messungen nacheinander, damit Live-Schleife und Abzug sich die Modell-Session nicht teilen.
+  // Eigene Auswertung statt erkenner(…): transformers.js rechnet D-FINE wie DETR (Softmax, letzte Klasse = Hintergrund),
+  // D-FINE ist aber mit Sigmoid trainiert – sonst gibt es Dutzende Doppel-Rahmen und nie eine Zahnbürste.
+  async function gegenstaende() {
+    if (!erkenner) return null;
+    try {
+      const { pixel_values } = await erkenner.processor(RawImage.fromCanvas(szene));
+      const { logits, pred_boxes } = await erkenner.model({ pixel_values });
+      const [, anzahl, klassen] = logits.dims;
+      const objekte = [];
+      for (let i = 0; i < anzahl; i++) {
+        const zeile = logits.data.subarray(i * klassen, (i + 1) * klassen);
+        const klasse = zeile.indexOf(Math.max(...zeile));
+        if (1 / (1 + Math.exp(-zeile[klasse])) < 0.5) continue;
+        const [cx, cy, b, h] = pred_boxes.data.subarray(i * 4, i * 4 + 4); // relativ 0…1, Mitte + Größe
+        objekte.push({
+          label: erkenner.model.config.id2label[klasse],
+          box: { xmin: cx - b / 2, ymin: cy - h / 2, xmax: cx + b / 2, ymax: cy + h / 2 },
+        });
+      }
+      return objekte;
+    } catch (e) {
+      console.error(e);
+      return null;
+    }
+  }
+
+  // Messungen nacheinander, damit Live-Schleife und Abzug sich die Modell-Sessions nicht teilen.
   let kette = Promise.resolve();
   function messen(zeichnen) {
-    const r = kette.then(() => { zeichnen(); return kiWahrscheinlichkeit(leinwand); });
+    const r = kette.then(async () => {
+      const abbild = zeichnen();
+      const objekte = await gegenstaende();
+      return { p: await kiWahrscheinlichkeit(leinwand), objekte, abbild };
+    });
     kette = r.catch(() => {});
     return r;
   }
 
+  // Szene-Canvas: Ausschnitt (sx, sy, sw, sh) der Quelle, längste Seite 640 px (Eingabegröße von D-FINE).
+  function szeneZeichnen(quelle, sx, sy, sw, sh) {
+    const f = 640 / Math.max(sw, sh);
+    szene.width = Math.round(sw * f);
+    szene.height = Math.round(sh * f);
+    sctx.drawImage(quelle, sx, sy, sw, sh, 0, 0, szene.width, szene.height);
+  }
+
+  // Beide Zeichner geben zurück, wo die Szene im Sucher liegt (px), damit die Rahmen passen.
   function fadenkreuzZeichnen() {
     // Video ist per object-fit: cover skaliert; Fadenkreuz = mittleres Quadrat, 50 % der kurzen Seite.
-    const { width: b, height: h } = video.getBoundingClientRect();
-    const skala = Math.max(b / video.videoWidth, h / video.videoHeight);
+    const { width: b, height: h } = sucher.getBoundingClientRect();
+    const { videoWidth: vb, videoHeight: vh } = video;
+    const skala = Math.max(b / vb, h / vh);
     const seite = (0.5 * Math.min(b, h)) / skala;
-    ctx.drawImage(video, (video.videoWidth - seite) / 2, (video.videoHeight - seite) / 2, seite, seite, 0, 0, 224, 224);
+    ctx.drawImage(video, (vb - seite) / 2, (vh - seite) / 2, seite, seite, 0, 0, 224, 224);
+    const [sw, sh] = [b / skala, h / skala];
+    szeneZeichnen(video, (vb - sw) / 2, (vh - sh) / 2, sw, sh);
+    return { x: 0, y: 0, b, h };
   }
-  const bildZeichnen = () => ctx.drawImage(bild, 0, 0, 224, 224); // Modell staucht ohnehin auf 224×224
+  function bildZeichnen() {
+    ctx.drawImage(bild, 0, 0, 224, 224); // Modell staucht ohnehin auf 224×224
+    const { naturalWidth: nb, naturalHeight: nh } = bild;
+    szeneZeichnen(bild, 0, 0, nb, nh);
+    // object-fit: contain – Bild liegt mittig mit Rand.
+    const { width: b, height: h } = sucher.getBoundingClientRect();
+    const skala = Math.min(b / nb, h / nh);
+    return { x: (b - nb * skala) / 2, y: (h - nh * skala) / 2, b: nb * skala, h: nh * skala };
+  }
 
   // --- Anzeige & Stimme ----------------------------------------------------
-  function zeigen(p, abgedrueckt = false) {
+  // shortcut: Rahmen werden beim Drehen/Größeändern erst mit der nächsten Messung neu gesetzt; reicht, solange live gemessen wird.
+  function rahmenZeigen(objekte, abbild) {
+    if (!objekte) { $('rahmen').replaceChildren(); $('name').textContent = ''; return; }
+    const ziel = zielObjekt(objekte);
+    $('rahmen').replaceChildren(...objekte.map((o) => {
+      const { xmin, ymin, xmax, ymax } = o.box;
+      const d = document.createElement('div');
+      d.className = o === ziel ? 'gegenstand ziel' : 'gegenstand';
+      Object.assign(d.style, {
+        left: `${abbild.x + xmin * abbild.b}px`, top: `${abbild.y + ymin * abbild.h}px`,
+        width: `${(xmax - xmin) * abbild.b}px`, height: `${(ymax - ymin) * abbild.h}px`,
+      });
+      const s = document.createElement('span');
+      s.textContent = deutsch(o.label);
+      d.append(s);
+      return d;
+    }));
+    $('name').textContent = ziel ? deutsch(ziel.label) : 'Kein Gegenstand erkannt';
+  }
+
+  function zeigen({ p, objekte, abbild }, abgedrueckt = false) {
+    rahmenZeigen(objekte, abbild);
     $('zahl').textContent = Math.round(p * 100);
     $('urteil').textContent = stufe(p);
     $('nadel').style.setProperty('--p', p);
@@ -249,15 +372,8 @@
     fadenkreuz.hidden = neu === 'bild';
     bild.hidden = neu !== 'bild';
     hinweis.hidden = neu !== 'aus';
-    leinwand.hidden = neu === 'aus';
+    rahmenZeigen(null); // alte Rahmen gehören zur alten Quelle
   }
-
-  // Lupe flüssig halten: Messfeld jedes Bild neu zeichnen, außer während ein Messwert steht.
-  // Das Modell liest die Leinwand synchron beim Start jeder Messung, das Neuzeichnen stört also nicht.
-  (function lupe() {
-    if (modus === 'kamera' && video.readyState >= 2 && Date.now() > haltenBis) fadenkreuzZeichnen();
-    requestAnimationFrame(lupe);
-  })();
 
   async function kameraStart() {
     try {
@@ -287,8 +403,8 @@
     await bereit;
     while (modus === 'kamera' && klassifikator) {
       if (video.readyState >= 2 && Date.now() > haltenBis) {
-        const p = await messen(fadenkreuzZeichnen).catch((e) => { console.error(e); return null; });
-        if (p !== null && modus === 'kamera' && Date.now() > haltenBis) zeigen(p);
+        const m = await messen(fadenkreuzZeichnen).catch((e) => { console.error(e); return null; });
+        if (m && modus === 'kamera' && Date.now() > haltenBis) zeigen(m);
       }
       await new Promise((r) => setTimeout(r, 150));
     }
@@ -301,9 +417,9 @@
     if (!klassifikator) return;
     haltenBis = Infinity; // Live-Werte nicht dazwischenfunken lassen
     try {
-      const p = await messen(modus === 'kamera' ? fadenkreuzZeichnen : bildZeichnen);
-      zeigen(p, true);
-      if (p >= SCHWELLE_KI) rufen();
+      const m = await messen(modus === 'kamera' ? fadenkreuzZeichnen : bildZeichnen);
+      zeigen(m, true);
+      if (m.p >= SCHWELLE_KI) rufen();
     } catch (e) {
       console.error(e);
       status('Messung fehlgeschlagen');

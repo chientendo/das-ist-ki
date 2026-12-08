@@ -26,8 +26,12 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
 - **Stufen:** `SCHWELLE_KI` (0,70) und `SCHWELLE_UNKLAR` (0,40) oben im Skript.
   ≥ KI → „KI“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „UNKLAR“, sonst „NICHT KI“.
 - **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin), bei Upload das ganze Bild.
-  Die Lupe oben links im Sucher ist die Mess-Leinwand selbst (224×224) – sie zeigt genau, was
-  das Modell bewertet, und friert während eines gehaltenen Messwerts ein.
+- **Gegenstände:** `onnx-community/dfine_s_coco-ONNX` (D-FINE S, COCO 80 Klassen, `q8` ~11 MB) läuft
+  auf dem sichtbaren Sucher-Ausschnitt. Alle Treffer bekommen einen Rahmen mit deutschem Namen
+  (`DEUTSCH`), der kleinste Gegenstand unter der Fadenkreuz-Mitte wird hervorgehoben, sein Name
+  steht über dem Messwert. Die Ausgabe wird selbst mit Sigmoid ausgewertet, weil transformers.js
+  D-FINE wie DETR (Softmax) behandelt. Der nano-Export taugt nicht (Doppel-Treffer, schwach).
+  Beide Modelle laufen nacheinander über dieselbe Kette; fällt der Erkenner aus, misst das Gerät weiter.
 - **Abzug:** Tippen/Klicken, Leertaste oder Enter. So passt jeder Knopf, der sich als
   Tastatur meldet (Pi-Taster, USB-Fußschalter, Bluetooth-Auslöser).
 - **Look:** Designsprache Dieter Rams / Braun – warmes Gehäusegrau, Sucher als dunkles Fenster,
@@ -41,8 +45,8 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
 python3 -m http.server 8000
 ```
 
-Dann `http://localhost:8000`. Kamera braucht HTTPS oder `localhost`. Beim ersten Start lädt das
-Modell einmal (~93 MB), danach liegt es im Browser-Cache.
+Dann `http://localhost:8000`. Kamera braucht HTTPS oder `localhost`. Beim ersten Start laden die
+Modelle einmal (~93 MB + ~11 MB), danach liegen sie im Browser-Cache.
 
 Selbsttest: Beim Laden prüft `console.assert` die Stufen-Logik. Konsole muss fehlerfrei sein.
 Upload ohne Kamera testen: echtes Foto → eher „NICHT KI“, KI-Bild → eher „KI“. Der Detektor irrt
