@@ -52,15 +52,14 @@
     width: 12px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--rahmen);
   }
   [data-stufe="KI"] #fadenkreuz { --rahmen: var(--signal); }
-  /* Gegenstands-Rahmen: alle Treffer zart, der im Fadenkreuz kräftig, bei Stufe KI in Signalfarbe. */
+  /* Gegenstands-Rahmen: nur der Gegenstand im Fadenkreuz, bei Stufe KI in Signalfarbe. */
   #rahmen { position: absolute; inset: 0; pointer-events: none; }
-  .gegenstand { position: absolute; border: 1px solid rgb(255 255 255 / .6); border-radius: 2px; }
+  .gegenstand { position: absolute; border: 1.5px solid #fff; border-radius: 2px; }
   .gegenstand span {
     position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 0 0 2px 0;
     font-size: 12px; line-height: 16px; color: #fff; background: rgb(22 22 21 / .75); white-space: nowrap;
   }
-  .gegenstand.ziel { border: 1.5px solid #fff; }
-  [data-stufe="KI"] .gegenstand.ziel { border-color: var(--signal); }
+  [data-stufe="KI"] .gegenstand { border-color: var(--signal); }
   #hinweis {
     position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; text-align: center;
     font-size: 13px; line-height: 20px; color: rgb(255 255 255 / .7);
@@ -313,20 +312,19 @@
   function rahmenZeigen(objekte, abbild) {
     if (!objekte) { $('rahmen').replaceChildren(); $('name').textContent = ''; return; }
     const ziel = zielObjekt(objekte);
-    $('rahmen').replaceChildren(...objekte.map((o) => {
-      const { xmin, ymin, xmax, ymax } = o.box;
-      const d = document.createElement('div');
-      d.className = o === ziel ? 'gegenstand ziel' : 'gegenstand';
-      Object.assign(d.style, {
-        left: `${abbild.x + xmin * abbild.b}px`, top: `${abbild.y + ymin * abbild.h}px`,
-        width: `${(xmax - xmin) * abbild.b}px`, height: `${(ymax - ymin) * abbild.h}px`,
-      });
-      const s = document.createElement('span');
-      s.textContent = deutsch(o.label);
-      d.append(s);
-      return d;
-    }));
-    $('name').textContent = ziel ? deutsch(ziel.label) : 'Kein Gegenstand erkannt';
+    if (!ziel) { $('rahmen').replaceChildren(); $('name').textContent = 'Kein Gegenstand erkannt'; return; }
+    const { xmin, ymin, xmax, ymax } = ziel.box;
+    const d = document.createElement('div');
+    d.className = 'gegenstand';
+    Object.assign(d.style, {
+      left: `${abbild.x + xmin * abbild.b}px`, top: `${abbild.y + ymin * abbild.h}px`,
+      width: `${(xmax - xmin) * abbild.b}px`, height: `${(ymax - ymin) * abbild.h}px`,
+    });
+    const s = document.createElement('span');
+    s.textContent = deutsch(ziel.label);
+    d.append(s);
+    $('rahmen').replaceChildren(d);
+    $('name').textContent = deutsch(ziel.label);
   }
 
   function zeigen({ p, objekte, abbild }, abgedrueckt = false) {
