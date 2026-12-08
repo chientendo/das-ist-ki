@@ -128,7 +128,7 @@
     <img id="bild" alt="Hochgeladenes Bild" hidden>
     <div id="rahmen" aria-hidden="true"></div>
     <div id="fadenkreuz"></div>
-    <canvas id="leinwand" width="224" height="224" hidden></canvas>
+    <canvas id="leinwand" width="440" height="440" hidden></canvas>
     <p id="hinweis">Kamera oder Bild wählen<br>Zielen und abdrücken: Tippen, Leertaste oder Enter</p>
   </div>
 
@@ -156,12 +156,13 @@
   // shortcut: transformers.js kommt vom CDN, also nur mit Netz beim ersten Laden; fürs Pi-Messgerät lokal ablegen.
   import { pipeline, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 
-  const MODELL = 'onnx-community/SMOGY-Ai-images-detector-ONNX';
+  // CommunityForensics (ViT-S, MIT, int8 ~22 MB): im Test kaum Fehlalarme bei echten/abgefilmten Fotos, anders als SMOGY.
+  const MODELL = 'buildborderless/CommunityForensics-DeepfakeDet-ViT';
   const ERKENNER = 'onnx-community/dfine_s_coco-ONNX'; // Gegenstände, COCO-80, q8 ~11 MB (nano-Export liefert Doppel-Treffer)
   const SCHWELLE_KI = 0.85; // hoch, weil bei 0,70 abgefilmte echte Dinge (z. B. Essen) zu oft als KI galten
   const SCHWELLE_UNKLAR = 0.40;
   const HALTEZEIT_MS = 2500; // so lange bleibt ein abgedrückter Messwert stehen
-  const ABZUG_BILDER = 3; // beim Abdrücken über so viele Kamerabilder mitteln, dämpft Ausreißer
+  const MITTEL_MS = 2000; // Abzug mittelt mit den Live-Werten dieser letzten Zeitspanne, dämpft Ausreißer
 
   const $ = (id) => document.getElementById(id);
   const [sucher, video, bild, fadenkreuz, hinweis, leinwand] = ['sucher', 'video', 'bild', 'fadenkreuz', 'hinweis', 'leinwand'].map($);
@@ -223,7 +224,7 @@
   // --- Erkennung -----------------------------------------------------------
   let klassifikator = null;
   const bereit = pipeline('image-classification', MODELL, {
-    dtype: 'q8',
+    dtype: 'int8',
     progress_callback: (p) => {
       if (p.status === 'progress' && p.name === MODELL && p.file.endsWith('.onnx')) status(`Modell lädt … ${Math.round(p.progress)} %`);
     },
@@ -237,9 +238,10 @@
   pipeline('object-detection', ERKENNER, { dtype: 'q8' }).then((e) => { erkenner = e; }, console.error);
 
   // Engine tauschen (z. B. Cloud-Dienst): nur diese Funktion ersetzen. Canvas rein, 0…1 raus.
+  // Das Modell hat einen einzigen Ausgang (Sigmoid = KI), die Pipeline würde Softmax rechnen – daher direkt.
   async function kiWahrscheinlichkeit(canvas) {
-    const ergebnis = await klassifikator(RawImage.fromCanvas(canvas), { top_k: 2 });
-    return ergebnis.find((e) => e.label === 'artificial')?.score ?? 0;
+    const { logits } = await klassifikator.model(await klassifikator.processor(RawImage.fromCanvas(canvas)));
+    return 1 / (1 + Math.exp(-logits.data[0]));
   }
 
   // Eigene Auswertung statt erkenner(…): transformers.js rechnet D-FINE wie DETR (Softmax, letzte Klasse = Hintergrund),
@@ -269,18 +271,12 @@
   }
 
   // Messungen nacheinander, damit Live-Schleife und Abzug sich die Modell-Sessions nicht teilen.
-  // Gegenstände einmal erkennen, KI-Wert über `bilder` aufeinanderfolgende Bilder mitteln.
   let kette = Promise.resolve();
-  function messen(zeichnen, bilder = 1) {
+  function messen(zeichnen) {
     const r = kette.then(async () => {
-      const abbild = zeichnen();
+      const { abbild, messfeld } = zeichnen();
       const objekte = await gegenstaende();
-      let summe = 0;
-      for (let i = 0; i < bilder; i++) {
-        if (i) { await new Promise((w) => requestAnimationFrame(w)); zeichnen(); } // nächstes Kamerabild
-        summe += await kiWahrscheinlichkeit(leinwand);
-      }
-      return { p: summe / bilder, objekte, abbild };
+      return { p: await kiWahrscheinlichkeit(messfeld), objekte, abbild };
     });
     kette = r.catch(() => {});
     return r;
@@ -294,26 +290,26 @@
     sctx.drawImage(quelle, sx, sy, sw, sh, 0, 0, szene.width, szene.height);
   }
 
-  // Beide Zeichner geben zurück, wo die Szene im Sucher liegt (px), damit die Rahmen passen.
+  // Beide Zeichner geben zurück, wo die Szene im Sucher liegt (px, für die Rahmen) und welches Canvas gemessen wird.
   function fadenkreuzZeichnen() {
     // Video ist per object-fit: cover skaliert; Fadenkreuz = mittleres Quadrat, 50 % der kurzen Seite.
     const { width: b, height: h } = sucher.getBoundingClientRect();
     const { videoWidth: vb, videoHeight: vh } = video;
     const skala = Math.max(b / vb, h / vh);
     const seite = (0.5 * Math.min(b, h)) / skala;
-    ctx.drawImage(video, (vb - seite) / 2, (vh - seite) / 2, seite, seite, 0, 0, 224, 224);
+    // 440 px = kurze Kante, auf die das Modell skaliert, bevor es mittig 384 px ausschneidet.
+    ctx.drawImage(video, (vb - seite) / 2, (vh - seite) / 2, seite, seite, 0, 0, 440, 440);
     const [sw, sh] = [b / skala, h / skala];
     szeneZeichnen(video, (vb - sw) / 2, (vh - sh) / 2, sw, sh);
-    return { x: 0, y: 0, b, h };
+    return { abbild: { x: 0, y: 0, b, h }, messfeld: leinwand };
   }
   function bildZeichnen() {
-    ctx.drawImage(bild, 0, 0, 224, 224); // Modell staucht ohnehin auf 224×224
     const { naturalWidth: nb, naturalHeight: nh } = bild;
-    szeneZeichnen(bild, 0, 0, nb, nh);
+    szeneZeichnen(bild, 0, 0, nb, nh); // ganzes Bild unverzerrt, dient auch als Messfeld
     // object-fit: contain – Bild liegt mittig mit Rand.
     const { width: b, height: h } = sucher.getBoundingClientRect();
     const skala = Math.min(b / nb, h / nh);
-    return { x: (b - nb * skala) / 2, y: (h - nh * skala) / 2, b: nb * skala, h: nh * skala };
+    return { abbild: { x: (b - nb * skala) / 2, y: (h - nh * skala) / 2, b: nb * skala, h: nh * skala }, messfeld: szene };
   }
 
   // --- Anzeige & Stimme ----------------------------------------------------
@@ -403,6 +399,17 @@
     strom = null;
   }
 
+  // Abzug-Wert = Mittel aus frischer Messung und den Live-Werten der letzten MITTEL_MS.
+  let liveWerte = []; // [Zeit, p]
+  function mittelwert(frisch, werte, jetzt) {
+    const p = [frisch, ...werte.filter(([t]) => jetzt - t <= MITTEL_MS).map(([, w]) => w)];
+    return p.reduce((a, b) => a + b) / p.length;
+  }
+  console.assert(
+    Math.abs(mittelwert(0.9, [[0, 0.1], [9000, 0.3], [9500, 0.6]], 10000) - 0.6) < 1e-9 && mittelwert(0.5, [], 0) === 0.5,
+    'Mittelwert-Logik kaputt'
+  );
+
   let schleifeLaeuft = false;
   async function liveSchleife() {
     if (schleifeLaeuft) return;
@@ -411,7 +418,10 @@
     while (modus === 'kamera' && klassifikator) {
       if (video.readyState >= 2 && Date.now() > haltenBis) {
         const m = await messen(fadenkreuzZeichnen).catch((e) => { console.error(e); return null; });
-        if (m && modus === 'kamera' && Date.now() > haltenBis) zeigen(m);
+        if (m && modus === 'kamera' && Date.now() > haltenBis) {
+          zeigen(m);
+          liveWerte = [...liveWerte.filter(([t]) => Date.now() - t <= MITTEL_MS), [Date.now(), m.p]];
+        }
       }
       await new Promise((r) => setTimeout(r, 150));
     }
@@ -424,7 +434,9 @@
     if (!klassifikator) return;
     haltenBis = Infinity; // Live-Werte nicht dazwischenfunken lassen
     try {
-      const m = await (modus === 'kamera' ? messen(fadenkreuzZeichnen, ABZUG_BILDER) : messen(bildZeichnen));
+      const kamera = modus === 'kamera';
+      const m = await messen(kamera ? fadenkreuzZeichnen : bildZeichnen);
+      if (kamera) m.p = mittelwert(m.p, liveWerte, Date.now());
       zeigen(m, true);
       if (m.p >= SCHWELLE_KI) rufen();
     } catch (e) {

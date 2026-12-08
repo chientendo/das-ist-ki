@@ -18,16 +18,21 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
 | `das-ist-ki.m4a` | Der Ruf (eigene Aufnahme, Stille geschnitten, normalisiert). Fehlt sie oder blockt der Browser, spricht die Browser-Stimme |
 | `AGENTS.md` | Diese Datei. `CLAUDE.md` verweist nur hierher |
 
-- **Erkennung:** `onnx-community/SMOGY-Ai-images-detector-ONNX` (Swin, Labels `artificial`/`human`)
-  über transformers.js vom CDN, `dtype: "q8"` (~93 MB). Lizenz des Modells: CC BY-NC 4.0 –
-  nur nicht-kommerziell.
+- **Erkennung:** `buildborderless/CommunityForensics-DeepfakeDet-ViT` (ViT-S 384, ein Ausgang =
+  Sigmoid „KI“) über transformers.js vom CDN, `dtype: "int8"` (~22 MB), Lizenz MIT. Wird direkt über
+  `model`/`processor` aufgerufen, weil die Pipeline Softmax rechnen würde. Nicht die kaputte
+  `onnx-community/…-ONNX`-Fassung nehmen (alte Gewichte, liefert ~50/50). Vorher: SMOGY (Swin,
+  CC BY-NC) – im Vergleich (Dez. 2026, simuliert abgefilmt) 5 von 12 echten Fotos als KI,
+  CommunityForensics 0 von 12; dafür erkennt es weniger KI-Bilder (abgefilmt 4 von 10 statt 9 von 10).
 - **Engine tauschen** (z. B. Cloud-Dienst): nur die Funktion `kiWahrscheinlichkeit()` in
   `index.html` ersetzen. Sie bekommt ein Canvas und gibt 0…1 zurück.
 - **Stufen:** `SCHWELLE_KI` (0,85) und `SCHWELLE_UNKLAR` (0,40) oben im Skript; die Skala-Zonen
   folgen automatisch. 0,85 statt 0,70, weil abgefilmtes echtes Essen zu oft als KI galt.
-  Beim Abdrücken mit Kamera wird über `ABZUG_BILDER` (3) Bilder gemittelt.
+  Beim Abdrücken mit Kamera wird die frische Messung mit den Live-Werten der letzten `MITTEL_MS`
+  (2 s) gemittelt – kostet keine Extra-Messung.
   ≥ KI → „KI“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „UNKLAR“, sonst „NICHT KI“.
-- **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin), bei Upload das ganze Bild.
+- **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin, gezeichnet auf 440 px; das
+  Modell schneidet mittig 384 px aus), bei Upload das ganze Bild unverzerrt.
 - **Gegenstände:** `onnx-community/dfine_s_coco-ONNX` (D-FINE S, COCO 80 Klassen, `q8` ~11 MB) läuft
   auf dem sichtbaren Sucher-Ausschnitt. Nur der kleinste Gegenstand unter der
   Fadenkreuz-Mitte bekommt einen Rahmen mit deutschem Namen (`DEUTSCH`), der Name steht auch über
@@ -48,11 +53,12 @@ python3 -m http.server 8000
 ```
 
 Dann `http://localhost:8000`. Kamera braucht HTTPS oder `localhost`. Beim ersten Start laden die
-Modelle einmal (~93 MB + ~11 MB), danach liegen sie im Browser-Cache.
+Modelle einmal (~22 MB + ~11 MB), danach liegen sie im Browser-Cache.
 
-Selbsttest: Beim Laden prüft `console.assert` die Stufen-Logik. Konsole muss fehlerfrei sein.
-Upload ohne Kamera testen: echtes Foto → eher „NICHT KI“, KI-Bild → eher „KI“. Der Detektor irrt
-oft (Stichprobe Dez. 2026: 3 von 5 KI-Bildern erkannt, 1 von 2 echten Fotos als KI markiert).
+Selbsttest: Beim Laden prüft `console.assert` Stufen-, Ziel-, Namens- und Mittelwert-Logik. Konsole
+muss bis auf die 404 für `tokenizer_config.json` (transformers.js sucht sie, die Modelle haben keine)
+fehlerfrei sein. Upload ohne Kamera testen: echtes Foto → eher „NICHT KI“, KI-Bild → eher „KI“.
+Der Detektor irrt trotzdem, vor allem bei abgefilmten Dingen – kein Modell ist dafür trainiert.
 
 Hinweis: Das Projekt liegt auf einem externen Laufwerk. Der Server muss aus einer Shell mit
 Laufwerkszugriff gestartet werden (sonst scheitert `http.server` an `getcwd`).
