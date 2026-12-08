@@ -45,10 +45,13 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
   Beide Modelle laufen nacheinander über dieselbe Kette; fällt der Erkenner aus, misst das Gerät weiter.
 - **Abzug:** Tippen/Klicken, Leertaste oder Enter. So passt jeder Knopf, der sich als
   Tastatur meldet (Pi-Taster, USB-Fußschalter, Bluetooth-Auslöser).
-- **Look:** Designsprache Dieter Rams / Braun – warmes Gehäusegrau, Sucher als dunkles Fenster,
-  Helvetica in 400/500, runde Tasten mit Beschriftung darunter. **Eine** Signalfarbe (Orange
-  `#d64c18`) nur für Abzug, Slop-Zone der Skala und Stufe „Slop“. Signatur: Senderskala 0–100 mit
-  Nadel. Live-Wert grau, abgedrückter Wert schwarz. Keine weiteren Farben ohne Grund.
+- **Look:** Kompakt-Digitalkamera um 2003 (kein bestimmtes Modell nachbauen) – silbern gebürstetes
+  Gehäuse mit eingeprägtem Schriftzug, Display mit schwarzem Rahmen und Einblendungen (Modus-Kasten,
+  Akku, oranger Datumsstempel), Fokus-Ecken als Fadenkreuz (weiß → grün wenn gemessen → orange bei
+  Slop). Messwert auf grün-grauem Status-LCD mit Segmentziffern und Geister-„888“, Stufe „Slop“
+  blinkt invertiert (nicht bei reduzierter Bewegung). Chromtasten mit Beschriftung darunter,
+  Auslöser mit orangem Ring. Signalorange `#d64c18` nur für Auslöser-Ring und Stufe „Slop“.
+  Live-Wert blass, abgedrückter Wert satt. Keine weiteren Farben ohne Grund.
 
 ## Starten & Testen
 

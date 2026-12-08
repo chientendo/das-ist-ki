@@ -3,123 +3,175 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#e4e2dc">
+<meta name="theme-color" content="#d9dbdc">
 <title>Das ist KI!</title>
 <link rel="icon" href="data:,">
 <style>
-  /* Designsprache: Dieter Rams / Braun – warmes Gehäusegrau, dunkles Fenster, eine Signalfarbe. */
+  /* Designsprache: Kompakt-Digitalkamera um 2003 – silbernes Gehäuse, Display mit Einblendungen,
+     grün-graues Status-LCD mit Segmentziffern, Chromtasten. Orange nur für Auslöser-Ring und Stufe „Slop“. */
   :root {
-    --gehaeuse: #e4e2dc; --taste: #f3f2ee; --fenster: #161615;
-    --text: #1d1d1b; --text-2: #57544e; --text-3: #68645d; --linie: rgb(29 29 27 / .1);
-    --signal: #d64c18; --signal-text: #a8380d;
+    --silber-hell: #e6e8e9; --silber: #c9ccce; --silber-dunkel: #9a9fa3; --gravur: #4a4e52;
+    --rand: #161718; --osd: #fff; --stempel: #ff9a2e; --fokus: #47e05a;
+    --lcd: #b8c1a2; --lcd-dunkel: #a3ad8b; --tinte: #1c2416; --geist: rgb(28 36 22 / .09);
+    --signal: #d64c18;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    color: var(--text);
+    color: var(--gravur);
   }
   * { box-sizing: border-box; margin: 0; }
   [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
-    background: var(--gehaeuse); overflow: hidden;
+    overflow: hidden;
+    background:
+      repeating-linear-gradient(90deg, rgb(255 255 255 / .07) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, var(--silber-hell), var(--silber) 55%, #b7bbbe);
     display: grid; grid-template: "kopf" auto "sucher" 1fr "anzeige" auto "tasten" auto / 1fr;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   @media (orientation: landscape) and (min-width: 700px) {
-    body { grid-template: "kopf kopf" auto "sucher anzeige" 1fr "sucher tasten" auto / 1fr 384px; }
+    body { grid-template: "kopf kopf" auto "sucher anzeige" 1fr "sucher tasten" auto / 1fr 360px; }
     #anzeige { align-self: end; }
+    body #sucher { margin-bottom: 24px; }
   }
 
-  header { grid-area: kopf; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px 20px 12px; }
-  h1 { font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap; }
-  #status { font-size: 13px; line-height: 20px; color: var(--text-2); text-align: right; }
+  /* Eingeprägter Schriftzug */
+  header { grid-area: kopf; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 14px 22px 10px; }
+  h1 {
+    font-size: 17px; line-height: 20px; font-weight: 700; font-style: italic; letter-spacing: .02em; white-space: nowrap;
+    color: var(--gravur); text-shadow: 0 1px 0 rgb(255 255 255 / .8), 0 -1px 0 rgb(0 0 0 / .18);
+  }
+  h1 small { margin-left: 6px; font-size: 10px; font-style: normal; font-weight: 700; letter-spacing: .2em; color: var(--silber-dunkel); }
+  #status { font: 12px/20px var(--mono); color: var(--gravur); text-align: right; text-shadow: 0 1px 0 rgb(255 255 255 / .7); }
 
+  /* Display: schwarzer Rahmen, Glas, Einblendungen */
   #sucher {
-    grid-area: sucher; position: relative; min-height: 0; margin: 0 16px;
-    background: var(--fenster); border-radius: 16px; overflow: hidden; container-type: size;
-    box-shadow: inset 0 1px 3px rgb(0 0 0 / .5);
+    grid-area: sucher; position: relative; min-height: 0; margin: 12px 24px 4px;
+    background: #0b0c0c; border-radius: 6px; overflow: hidden; container-type: size;
+    box-shadow: 0 0 0 10px var(--rand), 0 0 0 11px #6f7478, 0 2px 0 11px rgb(255 255 255 / .6);
+  }
+  #sucher::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(135deg, rgb(255 255 255 / .09), transparent 38%);
   }
   #sucher video, #sucher img { position: absolute; inset: 0; width: 100%; height: 100%; }
   #sucher video { object-fit: cover; }
   #sucher img { object-fit: contain; }
+
+  /* Fokus-Ecken: weiß, grün sobald gemessen, orange bei Slop */
   #fadenkreuz {
-    --rahmen: rgb(255 255 255 / .75);
+    --rahmen: rgb(255 255 255 / .85); --l: 20px; --d: 2px;
     position: absolute; left: 50%; top: 50%; translate: -50% -50%;
-    width: 50cqmin; aspect-ratio: 1; border: 1.5px solid var(--rahmen); border-radius: 4px; pointer-events: none;
-    transition: border-color 180ms var(--ease);
+    width: 50cqmin; aspect-ratio: 1; pointer-events: none;
+    background:
+      linear-gradient(var(--rahmen) 0 0) 0 0 / var(--l) var(--d), linear-gradient(var(--rahmen) 0 0) 0 0 / var(--d) var(--l),
+      linear-gradient(var(--rahmen) 0 0) 100% 0 / var(--l) var(--d), linear-gradient(var(--rahmen) 0 0) 100% 0 / var(--d) var(--l),
+      linear-gradient(var(--rahmen) 0 0) 0 100% / var(--l) var(--d), linear-gradient(var(--rahmen) 0 0) 0 100% / var(--d) var(--l),
+      linear-gradient(var(--rahmen) 0 0) 100% 100% / var(--l) var(--d), linear-gradient(var(--rahmen) 0 0) 100% 100% / var(--d) var(--l);
+    background-repeat: no-repeat;
+    filter: drop-shadow(0 0 1px rgb(0 0 0 / .8));
   }
   #fadenkreuz::before {
-    content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%;
-    width: 12px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--rahmen);
+    content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 14px; aspect-ratio: 1;
+    background: linear-gradient(var(--rahmen) 0 0) center / 100% 2px no-repeat, linear-gradient(var(--rahmen) 0 0) center / 2px 100% no-repeat;
   }
+  body[data-stufe] #fadenkreuz { --rahmen: var(--fokus); }
   [data-stufe="Slop"] #fadenkreuz { --rahmen: var(--signal); }
-  /* Gegenstands-Rahmen: nur der Gegenstand im Fadenkreuz, bei Stufe Slop in Signalfarbe. */
+
+  /* Gegenstands-Rahmen wie die Gesichtserkennung alter Kameras */
   #rahmen { position: absolute; inset: 0; pointer-events: none; }
-  .gegenstand { position: absolute; border: 1.5px solid #fff; border-radius: 2px; }
+  .gegenstand { position: absolute; border: 1.5px solid var(--osd); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }
   .gegenstand span {
-    position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 0 0 2px 0;
-    font-size: 12px; line-height: 16px; color: #fff; background: rgb(22 22 21 / .75); white-space: nowrap;
+    position: absolute; left: -1.5px; bottom: 100%; padding: 1px 4px;
+    font: 700 11px/14px var(--mono); color: var(--osd); background: rgb(0 0 0 / .6); white-space: nowrap; text-transform: uppercase;
   }
   [data-stufe="Slop"] .gegenstand { border-color: var(--signal); }
+
+  /* Einblendungen (OSD) */
+  .osd { position: absolute; font: 700 12px/1 var(--mono); color: var(--osd); text-shadow: 1px 1px 0 #000; pointer-events: none; }
+  #modus { left: 12px; top: 12px; padding: 2px 4px; border: 1.5px solid var(--osd); box-shadow: 1px 1px 0 #000; letter-spacing: .08em; }
+  #akku {
+    right: 16px; top: 12px; width: 24px; height: 12px; border: 1.5px solid var(--osd); padding: 1.5px; box-shadow: 1px 1px 0 #000;
+    background: linear-gradient(90deg, var(--osd) 0 30%, transparent 30% 36%, var(--osd) 36% 64%, transparent 64% 70%, var(--osd) 70%) content-box;
+  }
+  #akku::after { content: ""; position: absolute; right: -5px; top: 2px; width: 3px; height: 5px; background: var(--osd); }
+  #datum { right: 12px; bottom: 12px; font-size: 17px; letter-spacing: .12em; color: var(--stempel); text-shadow: 0 0 6px rgb(255 120 20 / .6), 1px 1px 0 #000; }
   #hinweis {
-    position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; text-align: center;
-    font-size: 13px; line-height: 20px; color: rgb(255 255 255 / .7);
+    position: absolute; left: 0; right: 0; bottom: 40px; padding: 0 16px; text-align: center;
+    font: 700 12px/18px var(--mono); color: var(--osd); text-shadow: 1px 1px 0 #000; text-transform: uppercase;
   }
 
-  #anzeige { grid-area: anzeige; padding: 24px 20px 0; }
-  #name { min-height: 20px; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-2); }
-  #messwert { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
-  #wert { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  #zahl { font-size: clamp(64px, 22vw, 112px); line-height: 1; font-weight: 400; letter-spacing: -0.03em; color: var(--text-2); transition: color 180ms var(--ease); }
-  body:not([data-stufe]) #zahl { color: var(--text-3); }
-  .gehalten #zahl { color: var(--text); }
-  .einheit { font-size: 15px; color: var(--text-2); }
-  #urteil { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
-  [data-stufe="Slop"] #urteil { color: var(--signal-text); }
+  /* Status-LCD: grün-grau, Segmentziffern mit Geister-Segmenten */
+  #anzeige {
+    grid-area: anzeige; margin: 22px 24px 0; padding: 10px 14px 6px; border-radius: 4px; color: var(--tinte);
+    background: linear-gradient(180deg, var(--lcd), var(--lcd-dunkel));
+    box-shadow: inset 0 2px 5px rgb(0 0 0 / .35), 0 0 0 4px #2a2c2e, 0 1px 0 5px rgb(255 255 255 / .55);
+    font-family: var(--mono);
+  }
+  #name { min-height: 16px; font-size: 12px; line-height: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+  #messwert { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; column-gap: 12px; }
+  #wert { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  #zahl {
+    position: relative; display: inline-block; min-width: 3ch; text-align: right;
+    font-size: clamp(56px, 19vw, 92px); line-height: 1; font-weight: 700; font-style: italic; letter-spacing: .02em;
+    color: rgb(28 36 22 / .55); transition: color 180ms var(--ease);
+  }
+  #zahl::before { content: "888"; position: absolute; right: 0; color: var(--geist); z-index: -1; }
+  #wert { isolation: isolate; }
+  .gehalten #zahl { color: var(--tinte); }
+  .einheit { font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  #urteil { margin: 0 0 8px auto; padding: 2px 6px; font-size: 13px; line-height: 18px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
+  [data-stufe="Slop"] #urteil { background: var(--tinte); color: var(--lcd); animation: blinken 1s steps(1) infinite; }
+  @keyframes blinken { 50% { background: transparent; color: var(--tinte); } }
+  @media (prefers-reduced-motion: reduce) { [data-stufe="Slop"] #urteil { animation: none; } }
 
-  /* Senderskala: Teilstriche alle 5, lange alle 10; Zone „Unklar“ grau, ab Slop-Schwelle Signalfarbe (Werte setzt das Skript). */
-  #skala { position: relative; height: 40px; margin-top: 16px; container-type: inline-size; }
+  /* Messskala: Teilstriche alle 5, lange alle 10; Zone „Unklar“ gestreift, ab Slop-Schwelle voll (Werte setzt das Skript). */
+  #skala { position: relative; height: 34px; margin-top: 8px; container-type: inline-size; }
   #striche {
-    position: absolute; left: 0; right: 0; top: 0; height: 12px; border-right: 1px solid var(--text-2);
+    position: absolute; left: 0; right: 0; top: 0; height: 10px; border-right: 1px solid var(--tinte);
     background:
-      repeating-linear-gradient(to right, var(--text-2) 0 1px, transparent 1px 10%) top / 100% 12px no-repeat,
-      repeating-linear-gradient(to right, var(--text-3) 0 1px, transparent 1px 5%) top / 100% 6px no-repeat;
+      repeating-linear-gradient(to right, var(--tinte) 0 1px, transparent 1px 10%) top / 100% 10px no-repeat,
+      repeating-linear-gradient(to right, rgb(28 36 22 / .6) 0 1px, transparent 1px 5%) top / 100% 5px no-repeat;
   }
-  #striche::before, #striche::after { content: ""; position: absolute; top: 14px; height: 2px; }
-  #striche::before { left: calc(var(--unklar) * 100%); right: calc(100% - var(--slop) * 100%); background: var(--text-3); }
-  #striche::after { left: calc(var(--slop) * 100%); right: 0; background: var(--signal); }
-  #ziffern span {
-    position: absolute; top: 20px; translate: -50% 0;
-    font-size: 12px; line-height: 16px; color: var(--text-3); font-variant-numeric: tabular-nums;
-  }
+  #striche::before, #striche::after { content: ""; position: absolute; top: 12px; height: 3px; }
+  #striche::before { left: calc(var(--unklar) * 100%); right: calc(100% - var(--slop) * 100%); background: repeating-linear-gradient(90deg, var(--tinte) 0 2px, transparent 2px 4px); }
+  #striche::after { left: calc(var(--slop) * 100%); right: 0; background: var(--tinte); }
+  #ziffern span { position: absolute; top: 17px; translate: -50% 0; font-size: 11px; line-height: 14px; font-weight: 700; }
   #nadel {
-    position: absolute; left: -1px; top: -4px; width: 2px; height: 20px; background: var(--text); pointer-events: none;
+    position: absolute; left: -1px; top: -3px; width: 2px; height: 18px; background: var(--tinte); pointer-events: none;
     transform: translateX(calc(var(--p, 0) * 100cqw)); transition: transform 300ms var(--ease);
   }
   body:not([data-stufe]) #nadel { opacity: 0; }
 
-  nav { grid-area: tasten; display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; padding: 24px 20px 20px; }
+  /* Chromtasten mit Beschriftung darunter */
+  nav { grid-area: tasten; display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; padding: 22px 20px 20px; }
   .taste {
     display: flex; flex-direction: column; align-items: center; gap: 8px;
     background: none; border: 0; padding: 0; cursor: pointer;
-    font: inherit; font-size: 13px; line-height: 16px; color: var(--text-2);
+    font: 700 11px/14px "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--gravur); text-shadow: 0 1px 0 rgb(255 255 255 / .7);
   }
   .taste::before {
-    content: ""; width: 56px; height: 56px; border-radius: 50%; background: var(--taste);
-    box-shadow: 0 1px 2px rgb(0 0 0 / .14), inset 0 -2px 0 rgb(0 0 0 / .06);
-    transition: transform 120ms var(--ease), background-color 120ms var(--ease);
+    content: ""; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+    font-size: 15px; letter-spacing: 0; color: var(--gravur);
+    background: radial-gradient(circle at 35% 30%, #fff, var(--silber) 45%, var(--silber-dunkel));
+    box-shadow: 0 0 0 2px #7d8287, 0 2px 3px rgb(0 0 0 / .35), inset 0 -2px 2px rgb(0 0 0 / .15);
+    transition: transform 120ms var(--ease), filter 120ms var(--ease);
   }
-  .taste:hover::before { background-color: #fbfaf7; }
-  .taste:active::before { transform: scale(.97); }
-  #abzug::before { width: 72px; height: 72px; background: var(--signal); }
-  #abzug:hover::before { background-color: #e0531c; }
-  .taste:disabled { cursor: default; opacity: .4; }
-  .taste:focus-visible, .taste:focus-within { outline: 2px solid var(--text); outline-offset: 4px; border-radius: 8px; }
+  #kamera::before { content: "◉"; }
+  label.taste::before { content: "▶"; }
+  .taste:hover::before { filter: brightness(1.05); }
+  .taste:active::before { transform: scale(.96); filter: brightness(.95); }
+  #abzug::before { width: 76px; height: 76px; box-shadow: 0 0 0 4px var(--signal), 0 0 0 5px #7d8287, 0 3px 5px rgb(0 0 0 / .4), inset 0 -2px 3px rgb(0 0 0 / .18); }
+  .taste:disabled { cursor: default; opacity: .45; }
+  .taste:focus-visible, .taste:focus-within { outline: 2px solid var(--rand); outline-offset: 4px; border-radius: 8px; }
   .unsichtbar { position: absolute; width: 1px; height: 1px; opacity: 0; }
 </style>
 </head>
 <body>
   <header>
-    <h1>Das ist KI!</h1>
+    <h1>Das ist KI!<small>DIGITAL</small></h1>
     <p id="status" role="status">Modell lädt …</p>
   </header>
 
@@ -129,6 +181,9 @@
     <div id="rahmen" aria-hidden="true"></div>
     <div id="fadenkreuz"></div>
     <canvas id="leinwand" width="224" height="224" hidden></canvas>
+    <span id="modus" class="osd" aria-hidden="true">SLOP</span>
+    <span id="akku" class="osd" aria-hidden="true"></span>
+    <span id="datum" class="osd" aria-hidden="true"></span>
     <p id="hinweis">Kamera oder Bild wählen<br>Zielen und abdrücken: Tippen, Leertaste oder Enter</p>
   </div>
 
@@ -251,6 +306,11 @@
   $('striche').style.cssText = `--slop: ${SCHWELLE_SLOP}; --unklar: ${SCHWELLE_UNKLAR}`;
 
   const status = (text) => { $('status').textContent = text; };
+
+  // Datumsstempel wie bei alten Digitalkameras: TT MM 'JJ
+  const heute = new Date();
+  $('datum').textContent = [heute.getDate(), heute.getMonth() + 1].map((n) => String(n).padStart(2, '0')).join(' ') +
+    ` '${String(heute.getFullYear()).slice(2)}`;
 
   // --- Erkennung -----------------------------------------------------------
   let klassifikator = null; // { proc, vision, texte }
