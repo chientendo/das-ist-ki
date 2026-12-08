@@ -23,7 +23,9 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
   nur nicht-kommerziell.
 - **Engine tauschen** (z. B. Cloud-Dienst): nur die Funktion `kiWahrscheinlichkeit()` in
   `index.html` ersetzen. Sie bekommt ein Canvas und gibt 0…1 zurück.
-- **Stufen:** `SCHWELLE_KI` (0,70) und `SCHWELLE_UNKLAR` (0,40) oben im Skript.
+- **Stufen:** `SCHWELLE_KI` (0,85) und `SCHWELLE_UNKLAR` (0,40) oben im Skript; die Skala-Zonen
+  folgen automatisch. 0,85 statt 0,70, weil abgefilmtes echtes Essen zu oft als KI galt.
+  Beim Abdrücken mit Kamera wird über `ABZUG_BILDER` (3) Bilder gemittelt.
   ≥ KI → „KI“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „UNKLAR“, sonst „NICHT KI“.
 - **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin), bei Upload das ganze Bild.
 - **Gegenstände:** `onnx-community/dfine_s_coco-ONNX` (D-FINE S, COCO 80 Klassen, `q8` ~11 MB) läuft

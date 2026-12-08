@@ -76,7 +76,7 @@
   #urteil { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
   [data-stufe="KI"] #urteil { color: var(--signal-text); }
 
-  /* Senderskala: Teilstriche alle 5, lange alle 10; Zonen 40–70 grau, ab 70 Signalfarbe. */
+  /* Senderskala: Teilstriche alle 5, lange alle 10; Zone „Unklar“ grau, ab KI-Schwelle Signalfarbe (Werte setzt das Skript). */
   #skala { position: relative; height: 40px; margin-top: 16px; container-type: inline-size; }
   #striche {
     position: absolute; left: 0; right: 0; top: 0; height: 12px; border-right: 1px solid var(--text-2);
@@ -85,8 +85,8 @@
       repeating-linear-gradient(to right, var(--text-3) 0 1px, transparent 1px 5%) top / 100% 6px no-repeat;
   }
   #striche::before, #striche::after { content: ""; position: absolute; top: 14px; height: 2px; }
-  #striche::before { left: 40%; width: 30%; background: var(--text-3); }
-  #striche::after { left: 70%; right: 0; background: var(--signal); }
+  #striche::before { left: calc(var(--unklar) * 100%); right: calc(100% - var(--ki) * 100%); background: var(--text-3); }
+  #striche::after { left: calc(var(--ki) * 100%); right: 0; background: var(--signal); }
   #ziffern span {
     position: absolute; top: 20px; translate: -50% 0;
     font-size: 12px; line-height: 16px; color: var(--text-3); font-variant-numeric: tabular-nums;
@@ -158,9 +158,10 @@
 
   const MODELL = 'onnx-community/SMOGY-Ai-images-detector-ONNX';
   const ERKENNER = 'onnx-community/dfine_s_coco-ONNX'; // Gegenstände, COCO-80, q8 ~11 MB (nano-Export liefert Doppel-Treffer)
-  const SCHWELLE_KI = 0.70;
+  const SCHWELLE_KI = 0.85; // hoch, weil bei 0,70 abgefilmte echte Dinge (z. B. Essen) zu oft als KI galten
   const SCHWELLE_UNKLAR = 0.40;
   const HALTEZEIT_MS = 2500; // so lange bleibt ein abgedrückter Messwert stehen
+  const ABZUG_BILDER = 3; // beim Abdrücken über so viele Kamerabilder mitteln, dämpft Ausreißer
 
   const $ = (id) => document.getElementById(id);
   const [sucher, video, bild, fadenkreuz, hinweis, leinwand] = ['sucher', 'video', 'bild', 'fadenkreuz', 'hinweis', 'leinwand'].map($);
@@ -172,7 +173,7 @@
     return p >= SCHWELLE_KI ? 'KI' : p >= SCHWELLE_UNKLAR ? 'Unklar' : 'Nicht KI';
   }
   console.assert(
-    stufe(0.7) === 'KI' && stufe(0.69) === 'Unklar' && stufe(0.4) === 'Unklar' && stufe(0.39) === 'Nicht KI',
+    stufe(0.85) === 'KI' && stufe(0.84) === 'Unklar' && stufe(0.4) === 'Unklar' && stufe(0.39) === 'Nicht KI',
     'Stufen-Logik kaputt'
   );
 
@@ -214,6 +215,8 @@
   };
   const deutsch = (label) => DEUTSCH[label.toLowerCase().replaceAll(' ', '')] ?? label;
   console.assert(deutsch('dining table') === 'Tisch' && deutsch('cell phone') === 'Handy' && deutsch('xyz') === 'xyz', 'Namen kaputt');
+
+  $('striche').style.cssText = `--ki: ${SCHWELLE_KI}; --unklar: ${SCHWELLE_UNKLAR}`;
 
   const status = (text) => { $('status').textContent = text; };
 
@@ -266,12 +269,18 @@
   }
 
   // Messungen nacheinander, damit Live-Schleife und Abzug sich die Modell-Sessions nicht teilen.
+  // Gegenstände einmal erkennen, KI-Wert über `bilder` aufeinanderfolgende Bilder mitteln.
   let kette = Promise.resolve();
-  function messen(zeichnen) {
+  function messen(zeichnen, bilder = 1) {
     const r = kette.then(async () => {
       const abbild = zeichnen();
       const objekte = await gegenstaende();
-      return { p: await kiWahrscheinlichkeit(leinwand), objekte, abbild };
+      let summe = 0;
+      for (let i = 0; i < bilder; i++) {
+        if (i) { await new Promise((w) => requestAnimationFrame(w)); zeichnen(); } // nächstes Kamerabild
+        summe += await kiWahrscheinlichkeit(leinwand);
+      }
+      return { p: summe / bilder, objekte, abbild };
     });
     kette = r.catch(() => {});
     return r;
@@ -415,7 +424,7 @@
     if (!klassifikator) return;
     haltenBis = Infinity; // Live-Werte nicht dazwischenfunken lassen
     try {
-      const m = await messen(modus === 'kamera' ? fadenkreuzZeichnen : bildZeichnen);
+      const m = await (modus === 'kamera' ? messen(fadenkreuzZeichnen, ABZUG_BILDER) : messen(bildZeichnen));
       zeigen(m, true);
       if (m.p >= SCHWELLE_KI) rufen();
     } catch (e) {
