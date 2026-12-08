@@ -1,0 +1,79 @@
+# Das ist KI! – Agenten-Leitfaden
+
+## Was ist das?
+
+Ein Handmessgerät im Geist von Radarpistole und Wärmebildkamera: Man zielt mit dem Fadenkreuz
+auf etwas im Raum, das Gerät zeigt live an, wie „KI-generiert“ es wirkt. Beim Abdrücken wird
+gemessen – über der Schwelle ruft eine Stimme **„Das ist KI!“**.
+
+Projekt im Kurs BK30 „Truly New Bauhaus“ (HTW). Ausstellungsstück, Werkzeug und Kommentar
+zugleich: Das Gerät misst *alles*, auch echte Gegenstände. Dass die Zahl dort Unsinn ist,
+ist gewollt und Teil der Aussage – nicht „wegfixen“.
+
+## Aufbau
+
+| Datei | Zweck |
+|---|---|
+| `index.html` | Die ganze App: HTML, CSS, JS (ES-Module), kein Build-Schritt |
+| `das-ist-ki.mp3` | Optional. Eigene Aufnahme des Rufs. Fehlt sie, spricht die Browser-Stimme |
+| `AGENTS.md` | Diese Datei. `CLAUDE.md` verweist nur hierher |
+
+- **Erkennung:** `onnx-community/SMOGY-Ai-images-detector-ONNX` (Swin, Labels `artificial`/`human`)
+  über transformers.js vom CDN, `dtype: "q8"` (~93 MB). Lizenz des Modells: CC BY-NC 4.0 –
+  nur nicht-kommerziell.
+- **Engine tauschen** (z. B. Cloud-Dienst): nur die Funktion `kiWahrscheinlichkeit()` in
+  `index.html` ersetzen. Sie bekommt ein Canvas und gibt 0…1 zurück.
+- **Stufen:** `SCHWELLE_KI` (0,70) und `SCHWELLE_UNKLAR` (0,40) oben im Skript.
+  ≥ KI → „KI“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „UNKLAR“, sonst „NICHT KI“.
+- **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin), bei Upload das ganze Bild.
+- **Abzug:** Tippen/Klicken, Leertaste oder Enter. So passt jeder Knopf, der sich als
+  Tastatur meldet (Pi-Taster, USB-Fußschalter, Bluetooth-Auslöser).
+- **Look:** Bauhaus-Messgerät – Rot/Gelb/Blau/Schwarz auf Papierweiß, Grotesk, große Ziffern.
+
+## Starten & Testen
+
+```bash
+python3 -m http.server 8000
+```
+
+Dann `http://localhost:8000`. Kamera braucht HTTPS oder `localhost`. Beim ersten Start lädt das
+Modell einmal (~93 MB), danach liegt es im Browser-Cache.
+
+Selbsttest: Beim Laden prüft `console.assert` die Stufen-Logik. Konsole muss fehlerfrei sein –
+bis auf den 404 für `das-ist-ki.mp3`, solange die Aufnahme fehlt.
+Upload ohne Kamera testen: echtes Foto → eher „NICHT KI“, KI-Bild → eher „KI“. Der Detektor irrt
+oft (Stichprobe Dez. 2026: 3 von 5 KI-Bildern erkannt, 1 von 2 echten Fotos als KI markiert).
+
+Hinweis: Das Projekt liegt auf einem externen Laufwerk. Der Server muss aus einer Shell mit
+Laufwerkszugriff gestartet werden (sonst scheitert `http.server` an `getcwd`).
+Die Browser-Vorschau in Claude blockt die Kamera – Live-Modus auf echtem Gerät testen.
+
+## Veröffentlichung
+
+GitHub Pages, Repo `chientendo/das-ist-ki` (öffentlich). Nur nach ausdrücklichem Okay der
+Nutzerin/des Nutzers pushen.
+
+## Zielhardware (später)
+
+Raspberry Pi 5 + Kameramodul + kleines Display + Lautsprecher + Taster, Chromium im
+Kiosk-Modus mit derselben `index.html`. Pi Zero ist zu schwach. Auf dem Pi ggf. `espeak-ng`
+für die Browser-Stimme installieren oder gleich die MP3 nutzen. Für echtes Offline das Modell
+und transformers.js lokal ablegen (`env.localModelPath`).
+
+## Arbeitsweise: Ponytail
+
+Für jeden Agenten in diesem Ordner gilt das Ponytail-Prinzip (fauler Senior-Dev):
+
+1. Braucht es das überhaupt? Nichts bauen, was niemand verlangt hat – kurz benennen statt bauen.
+2. Gibt es das schon im Projekt? Dann so nutzen wie der umliegende Code.
+3. Plattform/Standardbibliothek vor eigener Lösung. Keine neue Abhängigkeit für ein paar Zeilen.
+4. Sonst: der kleinste Code, der vollständig funktioniert.
+
+- Keine Abstraktionen, Optionen, Configs oder „für später“-Code ohne Auftrag.
+- Kommentare nur für das *Warum*, eine Zeile.
+- Abkürzungen mit bekannter Grenze markieren: `shortcut: <Grenze>, <wann aufrüsten>`.
+- Neue nicht-triviale Logik bekommt einen kleinen Selbsttest (`console.assert`).
+- Nie kürzen: Fehlerbehandlung, Barrierefreiheit, Sicherheit, alles Verlangte.
+- Antworten an Menschen kurz; am Ende sagen, was ausgelassen oder nicht geprüft wurde.
+
+Sprache im Projekt: Deutsch (UI, Kommentare, Doku).

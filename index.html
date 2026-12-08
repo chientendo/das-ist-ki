@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<title>Das ist KI!</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --rot: #d7262b; --gelb: #f2c230; --blau: #1c4fa0; --schwarz: #111; --papier: #f1ede4;
+    --farbe: var(--papier);
+    font-family: "Futura", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    background: var(--papier); color: var(--schwarz); overflow: hidden;
+    display: grid; grid-template: "kopf" auto "sucher" 1fr "anzeige" auto "knoepfe" auto / 1fr;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  @media (orientation: landscape) and (min-width: 700px) {
+    body { grid-template: "kopf kopf" auto "sucher anzeige" 1fr "sucher knoepfe" auto / 1fr 24rem; }
+  }
+
+  header {
+    grid-area: kopf; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    background: var(--schwarz); color: var(--papier); padding: .6rem 1rem;
+  }
+  h1 { font-size: 1.1rem; letter-spacing: .04em; white-space: nowrap; display: flex; align-items: center; gap: .5rem; }
+  h1::before { content: ""; width: .9rem; height: .9rem; border-radius: 50%; background: var(--rot); }
+  #status { font-size: .85rem; opacity: .8; text-align: right; }
+
+  #sucher { grid-area: sucher; position: relative; background: var(--schwarz); container-type: size; min-height: 0; }
+  #sucher video, #sucher img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #sucher video { object-fit: cover; }
+  #sucher img { object-fit: contain; }
+  #fadenkreuz {
+    position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+    width: 50cqmin; aspect-ratio: 1; border: 3px solid var(--farbe); pointer-events: none;
+  }
+  #fadenkreuz::before {
+    content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+    width: 12%; aspect-ratio: 1; border-radius: 50%; background: var(--farbe);
+  }
+  #hinweis {
+    position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
+    color: var(--papier); padding: 2rem; font-size: 1.1rem; line-height: 1.5;
+  }
+
+  #anzeige { grid-area: anzeige; padding: 1rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; align-content: end; gap: 1rem; }
+  #wert { white-space: nowrap; display: flex; align-items: baseline; gap: .4rem; font-variant-numeric: tabular-nums; }
+  #zahl { font-size: clamp(4rem, 20vw, 8.5rem); font-weight: 700; line-height: .85; }
+  .einheit { font-size: 1.2rem; font-weight: 700; }
+  #urteil {
+    background: var(--schwarz); color: var(--papier); font-weight: 700; font-size: 1.3rem;
+    padding: .6rem .9rem; letter-spacing: .05em; white-space: nowrap;
+  }
+
+  [data-stufe="KI"] { --farbe: var(--rot); }
+  [data-stufe="UNKLAR"] { --farbe: var(--gelb); }
+  [data-stufe="NICHT KI"] { --farbe: var(--blau); }
+  [data-stufe] #urteil { background: var(--farbe); }
+  [data-stufe="UNKLAR"] #urteil { color: var(--schwarz); }
+  .abgedrueckt #anzeige { animation: blitz .5s ease-out; }
+  @keyframes blitz { from { background: var(--farbe); } }
+  @media (prefers-reduced-motion: reduce) { .abgedrueckt #anzeige { animation: none; outline: 6px solid var(--farbe); outline-offset: -6px; } }
+
+  nav { grid-area: knoepfe; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; padding: 0 1rem 1rem; }
+  button, .knopf {
+    font: inherit; font-weight: 700; font-size: 1rem; border: 0; cursor: pointer;
+    padding: .9rem 1rem; text-align: center; color: var(--papier);
+  }
+  #kamera { background: var(--blau); }
+  .knopf { background: var(--gelb); color: var(--schwarz); }
+  #abzug { width: 5.5rem; aspect-ratio: 1; border-radius: 50%; background: var(--rot); font-size: 1.05rem; }
+  button:disabled { opacity: .35; cursor: default; }
+  button:focus-visible, .knopf:focus-within { outline: 3px solid var(--schwarz); outline-offset: 3px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>DAS IST KI!</h1>
+    <p id="status" role="status">Modell lädt …</p>
+  </header>
+
+  <div id="sucher">
+    <video id="video" playsinline muted hidden></video>
+    <img id="bild" alt="Hochgeladenes Bild" hidden>
+    <div id="fadenkreuz" hidden></div>
+    <p id="hinweis">Kamera starten oder Bild wählen.<br>Zielen, abdrücken – Tippen, Leertaste oder Enter.</p>
+  </div>
+
+  <section id="anzeige" aria-live="polite" aria-label="Messwert">
+    <div id="wert"><span id="zahl">--</span><span class="einheit">% KI</span></div>
+    <div id="urteil">BEREIT</div>
+  </section>
+
+  <nav>
+    <button id="kamera" type="button">Kamera</button>
+    <button id="abzug" type="button" disabled>Messen</button>
+    <label class="knopf">Bild<input id="datei" type="file" accept="image/*" hidden></label>
+  </nav>
+
+  <canvas id="leinwand" width="224" height="224" hidden></canvas>
+
+<script type="module">
+  // shortcut: transformers.js kommt vom CDN, also nur mit Netz beim ersten Laden; fürs Pi-Messgerät lokal ablegen.
+  import { pipeline, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+
+  const MODELL = 'onnx-community/SMOGY-Ai-images-detector-ONNX';
+  const SCHWELLE_KI = 0.70;
+  const SCHWELLE_UNKLAR = 0.40;
+  const HALTEZEIT_MS = 2500; // so lange bleibt ein abgedrückter Messwert stehen
+
+  const $ = (id) => document.getElementById(id);
+  const [video, bild, fadenkreuz, hinweis, leinwand] = ['video', 'bild', 'fadenkreuz', 'hinweis', 'leinwand'].map($);
+  const ctx = leinwand.getContext('2d', { willReadFrequently: true });
+
+  function stufe(p) {
+    return p >= SCHWELLE_KI ? 'KI' : p >= SCHWELLE_UNKLAR ? 'UNKLAR' : 'NICHT KI';
+  }
+  console.assert(
+    stufe(0.7) === 'KI' && stufe(0.69) === 'UNKLAR' && stufe(0.4) === 'UNKLAR' && stufe(0.39) === 'NICHT KI',
+    'Stufen-Logik kaputt'
+  );
+
+  const status = (text) => { $('status').textContent = text; };
+
+  // --- Erkennung -----------------------------------------------------------
+  let klassifikator = null;
+  const bereit = pipeline('image-classification', MODELL, {
+    dtype: 'q8',
+    progress_callback: (p) => {
+      if (p.status === 'progress' && p.file.endsWith('.onnx')) status(`Modell lädt … ${Math.round(p.progress)} %`);
+    },
+  }).then(
+    (k) => { klassifikator = k; status('Bereit'); $('abzug').disabled = false; },
+    (e) => { console.error(e); status('Modell konnte nicht laden – Netz prüfen und neu laden.'); }
+  );
+
+  // Engine tauschen (z. B. Cloud-Dienst): nur diese Funktion ersetzen. Canvas rein, 0…1 raus.
+  async function kiWahrscheinlichkeit(canvas) {
+    const ergebnis = await klassifikator(RawImage.fromCanvas(canvas), { top_k: 2 });
+    return ergebnis.find((e) => e.label === 'artificial')?.score ?? 0;
+  }
+
+  // Messungen nacheinander, damit Live-Schleife und Abzug sich die Modell-Session nicht teilen.
+  let kette = Promise.resolve();
+  function messen(zeichnen) {
+    const r = kette.then(() => { zeichnen(); return kiWahrscheinlichkeit(leinwand); });
+    kette = r.catch(() => {});
+    return r;
+  }
+
+  function fadenkreuzZeichnen() {
+    // Video ist per object-fit: cover skaliert; Fadenkreuz = mittleres Quadrat, 50 % der kurzen Seite.
+    const { width: b, height: h } = video.getBoundingClientRect();
+    const skala = Math.max(b / video.videoWidth, h / video.videoHeight);
+    const seite = (0.5 * Math.min(b, h)) / skala;
+    ctx.drawImage(video, (video.videoWidth - seite) / 2, (video.videoHeight - seite) / 2, seite, seite, 0, 0, 224, 224);
+  }
+  const bildZeichnen = () => ctx.drawImage(bild, 0, 0, 224, 224); // Modell staucht ohnehin auf 224×224
+
+  // --- Anzeige & Stimme ----------------------------------------------------
+  function zeigen(p, abgedrueckt = false) {
+    $('zahl').textContent = Math.round(p * 100);
+    $('urteil').textContent = stufe(p);
+    document.body.dataset.stufe = stufe(p);
+    document.body.classList.remove('abgedrueckt');
+    if (abgedrueckt) { void document.body.offsetWidth; document.body.classList.add('abgedrueckt'); } // Animation neu starten
+  }
+
+  const ruf = new Audio('das-ist-ki.mp3');
+  let mp3Da = false;
+  ruf.addEventListener('canplaythrough', () => { mp3Da = true; }, { once: true });
+
+  function rufen() {
+    if (mp3Da) { ruf.currentTime = 0; ruf.play().catch(() => {}); return; }
+    const u = new SpeechSynthesisUtterance('Das ist KI!');
+    u.lang = 'de-DE'; u.pitch = 1.4; u.rate = 1.15; // Ausrufeton, so gut die Browser-Stimme kann
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
+  // iOS gibt Ton erst nach einer Nutzergeste frei: beim ersten Knopfdruck einmal anstoßen.
+  let entsperrt = false;
+  function tonEntsperren() {
+    if (entsperrt) return;
+    entsperrt = true;
+    ruf.load();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+  }
+
+  // --- Modi: Kamera / Bild -------------------------------------------------
+  let modus = 'aus';
+  let haltenBis = 0;
+  let strom = null;
+
+  function zeigeQuelle(neu) {
+    modus = neu;
+    video.hidden = neu !== 'kamera';
+    fadenkreuz.hidden = neu !== 'kamera';
+    bild.hidden = neu !== 'bild';
+    hinweis.hidden = neu !== 'aus';
+  }
+
+  async function kameraStart() {
+    try {
+      strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    } catch (e) {
+      console.error(e);
+      status(location.protocol === 'https:' || location.hostname === 'localhost'
+        ? 'Keine Kamera – Zugriff erlaubt?' : 'Kamera braucht HTTPS.');
+      return;
+    }
+    video.srcObject = strom;
+    await video.play();
+    zeigeQuelle('kamera');
+    if (klassifikator) status('Live');
+    liveSchleife();
+  }
+
+  function kameraStopp() {
+    strom?.getTracks().forEach((t) => t.stop());
+    strom = null;
+  }
+
+  let schleifeLaeuft = false;
+  async function liveSchleife() {
+    if (schleifeLaeuft) return;
+    schleifeLaeuft = true;
+    await bereit;
+    while (modus === 'kamera' && klassifikator) {
+      if (video.readyState >= 2 && Date.now() > haltenBis) {
+        const p = await messen(fadenkreuzZeichnen).catch((e) => { console.error(e); return null; });
+        if (p !== null && modus === 'kamera' && Date.now() > haltenBis) zeigen(p);
+      }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    schleifeLaeuft = false;
+  }
+
+  async function abdruecken() {
+    if (modus === 'aus') return;
+    await bereit;
+    if (!klassifikator) return;
+    haltenBis = Infinity; // Live-Werte nicht dazwischenfunken lassen
+    try {
+      const p = await messen(modus === 'kamera' ? fadenkreuzZeichnen : bildZeichnen);
+      zeigen(p, true);
+      if (p >= SCHWELLE_KI) rufen();
+    } catch (e) {
+      console.error(e);
+      status('Messung fehlgeschlagen.');
+    }
+    haltenBis = Date.now() + HALTEZEIT_MS;
+  }
+
+  // --- Bedienung -----------------------------------------------------------
+  $('kamera').addEventListener('click', (e) => { tonEntsperren(); e.currentTarget.blur(); kameraStart(); });
+  $('abzug').addEventListener('click', (e) => { tonEntsperren(); e.currentTarget.blur(); abdruecken(); });
+  $('sucher').addEventListener('click', () => { tonEntsperren(); abdruecken(); });
+
+  $('datei').addEventListener('click', tonEntsperren);
+  $('datei').addEventListener('change', async (e) => {
+    const datei = e.target.files[0];
+    e.target.value = ''; // dasselbe Bild erneut wählbar
+    e.target.blur();
+    if (!datei) return;
+    kameraStopp();
+    URL.revokeObjectURL(bild.src);
+    bild.src = URL.createObjectURL(datei);
+    try { await bild.decode(); } catch { status('Bild nicht lesbar.'); return; }
+    zeigeQuelle('bild');
+    abdruecken();
+  });
+
+  // Hardware-Abzug: alles, was sich als Leertaste/Enter meldet. Fokussierte Knöpfe behalten ihr Verhalten.
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && !e.target.closest('button, input, label')) {
+      e.preventDefault();
+      tonEntsperren();
+      abdruecken();
+    }
+  });
+</script>
+</body>
+</html>
