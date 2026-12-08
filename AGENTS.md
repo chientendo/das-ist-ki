@@ -26,8 +26,8 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
   CommunityForensics 0 von 12; dafür erkennt es weniger KI-Bilder (abgefilmt 4 von 10 statt 9 von 10).
 - **Engine tauschen** (z. B. Cloud-Dienst): nur die Funktion `kiWahrscheinlichkeit()` in
   `index.html` ersetzen. Sie bekommt ein Canvas und gibt 0…1 zurück.
-- **Stufen:** `SCHWELLE_KI` (0,85) und `SCHWELLE_UNKLAR` (0,40) oben im Skript; die Skala-Zonen
-  folgen automatisch. 0,85 statt 0,70, weil abgefilmtes echtes Essen zu oft als KI galt.
+- **Stufen:** `SCHWELLE_KI` (0,75) und `SCHWELLE_UNKLAR` (0,40) oben im Skript; die Skala-Zonen
+  folgen automatisch. 0,75 als Kompromiss: 0,70 (mit SMOGY) markierte echtes Essen als KI, 0,85 ließ zu viele KI-Bilder durch.
   Beim Abdrücken mit Kamera wird die frische Messung mit den Live-Werten der letzten `MITTEL_MS`
   (2 s) gemittelt – kostet keine Extra-Messung.
   ≥ KI → „KI“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „UNKLAR“, sonst „NICHT KI“.

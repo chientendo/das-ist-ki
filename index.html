@@ -159,7 +159,7 @@
   // CommunityForensics (ViT-S, MIT, int8 ~22 MB): im Test kaum Fehlalarme bei echten/abgefilmten Fotos, anders als SMOGY.
   const MODELL = 'buildborderless/CommunityForensics-DeepfakeDet-ViT';
   const ERKENNER = 'onnx-community/dfine_s_coco-ONNX'; // Gegenstände, COCO-80, q8 ~11 MB (nano-Export liefert Doppel-Treffer)
-  const SCHWELLE_KI = 0.85; // hoch, weil bei 0,70 abgefilmte echte Dinge (z. B. Essen) zu oft als KI galten
+  const SCHWELLE_KI = 0.75; // Kompromiss: 0,70 markierte echtes Essen als KI, 0,85 ließ zu viele KI-Bilder durch
   const SCHWELLE_UNKLAR = 0.40;
   const HALTEZEIT_MS = 2500; // so lange bleibt ein abgedrückter Messwert stehen
   const MITTEL_MS = 2000; // Abzug mittelt mit den Live-Werten dieser letzten Zeitspanne, dämpft Ausreißer
@@ -174,7 +174,7 @@
     return p >= SCHWELLE_KI ? 'KI' : p >= SCHWELLE_UNKLAR ? 'Unklar' : 'Nicht KI';
   }
   console.assert(
-    stufe(0.85) === 'KI' && stufe(0.84) === 'Unklar' && stufe(0.4) === 'Unklar' && stufe(0.39) === 'Nicht KI',
+    stufe(0.75) === 'KI' && stufe(0.74) === 'Unklar' && stufe(0.4) === 'Unklar' && stufe(0.39) === 'Nicht KI',
     'Stufen-Logik kaputt'
   );
 
