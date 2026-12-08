@@ -27,9 +27,9 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
   ≥ KI → „KI“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „UNKLAR“, sonst „NICHT KI“.
 - **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin), bei Upload das ganze Bild.
 - **Gegenstände:** `onnx-community/dfine_s_coco-ONNX` (D-FINE S, COCO 80 Klassen, `q8` ~11 MB) läuft
-  auf dem sichtbaren Sucher-Ausschnitt. Alle Treffer bekommen einen Rahmen mit deutschem Namen
-  (`DEUTSCH`), der kleinste Gegenstand unter der Fadenkreuz-Mitte wird hervorgehoben, sein Name
-  steht über dem Messwert. Die Ausgabe wird selbst mit Sigmoid ausgewertet, weil transformers.js
+  auf dem sichtbaren Sucher-Ausschnitt. Nur der kleinste Gegenstand unter der
+  Fadenkreuz-Mitte bekommt einen Rahmen mit deutschem Namen (`DEUTSCH`), der Name steht auch über
+  dem Messwert. Die Ausgabe wird selbst mit Sigmoid ausgewertet, weil transformers.js
   D-FINE wie DETR (Softmax) behandelt. Der nano-Export taugt nicht (Doppel-Treffer, schwach).
   Beide Modelle laufen nacheinander über dieselbe Kette; fällt der Erkenner aus, misst das Gerät weiter.
 - **Abzug:** Tippen/Klicken, Leertaste oder Enter. So passt jeder Knopf, der sich als
