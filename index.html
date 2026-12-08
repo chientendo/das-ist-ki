@@ -51,15 +51,15 @@
     content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%;
     width: 12px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--rahmen);
   }
-  [data-stufe="KI"] #fadenkreuz { --rahmen: var(--signal); }
-  /* Gegenstands-Rahmen: nur der Gegenstand im Fadenkreuz, bei Stufe KI in Signalfarbe. */
+  [data-stufe="Slop"] #fadenkreuz { --rahmen: var(--signal); }
+  /* Gegenstands-Rahmen: nur der Gegenstand im Fadenkreuz, bei Stufe Slop in Signalfarbe. */
   #rahmen { position: absolute; inset: 0; pointer-events: none; }
   .gegenstand { position: absolute; border: 1.5px solid #fff; border-radius: 2px; }
   .gegenstand span {
     position: absolute; left: 0; top: 0; padding: 0 4px; border-radius: 0 0 2px 0;
     font-size: 12px; line-height: 16px; color: #fff; background: rgb(22 22 21 / .75); white-space: nowrap;
   }
-  [data-stufe="KI"] .gegenstand { border-color: var(--signal); }
+  [data-stufe="Slop"] .gegenstand { border-color: var(--signal); }
   #hinweis {
     position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; text-align: center;
     font-size: 13px; line-height: 20px; color: rgb(255 255 255 / .7);
@@ -74,9 +74,9 @@
   .gehalten #zahl { color: var(--text); }
   .einheit { font-size: 15px; color: var(--text-2); }
   #urteil { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
-  [data-stufe="KI"] #urteil { color: var(--signal-text); }
+  [data-stufe="Slop"] #urteil { color: var(--signal-text); }
 
-  /* Senderskala: Teilstriche alle 5, lange alle 10; Zone „Unklar“ grau, ab KI-Schwelle Signalfarbe (Werte setzt das Skript). */
+  /* Senderskala: Teilstriche alle 5, lange alle 10; Zone „Unklar“ grau, ab Slop-Schwelle Signalfarbe (Werte setzt das Skript). */
   #skala { position: relative; height: 40px; margin-top: 16px; container-type: inline-size; }
   #striche {
     position: absolute; left: 0; right: 0; top: 0; height: 12px; border-right: 1px solid var(--text-2);
@@ -85,8 +85,8 @@
       repeating-linear-gradient(to right, var(--text-3) 0 1px, transparent 1px 5%) top / 100% 6px no-repeat;
   }
   #striche::before, #striche::after { content: ""; position: absolute; top: 14px; height: 2px; }
-  #striche::before { left: calc(var(--unklar) * 100%); right: calc(100% - var(--ki) * 100%); background: var(--text-3); }
-  #striche::after { left: calc(var(--ki) * 100%); right: 0; background: var(--signal); }
+  #striche::before { left: calc(var(--unklar) * 100%); right: calc(100% - var(--slop) * 100%); background: var(--text-3); }
+  #striche::after { left: calc(var(--slop) * 100%); right: 0; background: var(--signal); }
   #ziffern span {
     position: absolute; top: 20px; translate: -50% 0;
     font-size: 12px; line-height: 16px; color: var(--text-3); font-variant-numeric: tabular-nums;
@@ -128,14 +128,14 @@
     <img id="bild" alt="Hochgeladenes Bild" hidden>
     <div id="rahmen" aria-hidden="true"></div>
     <div id="fadenkreuz"></div>
-    <canvas id="leinwand" width="440" height="440" hidden></canvas>
+    <canvas id="leinwand" width="224" height="224" hidden></canvas>
     <p id="hinweis">Kamera oder Bild wählen<br>Zielen und abdrücken: Tippen, Leertaste oder Enter</p>
   </div>
 
   <section id="anzeige" aria-live="polite" aria-label="Messwert">
     <p id="name"></p>
     <div id="messwert">
-      <div id="wert"><span id="zahl">0</span><span class="einheit">% KI</span></div>
+      <div id="wert"><span id="zahl">0</span><span class="einheit">% Slop</span></div>
       <div id="urteil">Keine Messung</div>
     </div>
     <div id="skala" aria-hidden="true">
@@ -154,13 +154,30 @@
 
 <script type="module">
   // shortcut: transformers.js kommt vom CDN, also nur mit Netz beim ersten Laden; fürs Pi-Messgerät lokal ablegen.
-  import { pipeline, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+  import {
+    pipeline, RawImage, AutoTokenizer, AutoProcessor, CLIPTextModelWithProjection, CLIPVisionModelWithProjection,
+  } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 
-  // CommunityForensics (ViT-S, MIT, int8 ~22 MB): im Test kaum Fehlalarme bei echten/abgefilmten Fotos, anders als SMOGY.
-  const MODELL = 'buildborderless/CommunityForensics-DeepfakeDet-ViT';
+  // Gemessen wird AI-Slop als Stil, nicht KI-Herkunft: CLIP vergleicht das Fadenkreuz mit diesen Beschreibungen.
+  const MODELL = 'Xenova/clip-vit-base-patch32'; // q8: Bild ~89 MB + Text ~65 MB
+  // Gestaltungsmaterial: frei ändern und am Gerät ausprobieren. CLIP versteht Englisch.
+  const SLOP_TEXTE = [
+    'AI-generated slop image',
+    'glossy generic AI art',
+    'oversaturated hyperrealistic digital art',
+    'kitschy fantasy illustration',
+    'uncanny plastic-looking AI portrait',
+    'cheesy stock photo',
+  ];
+  const NORMAL_TEXTE = [
+    'an ordinary amateur photo',
+    'a candid snapshot of everyday life',
+    'a plain photo of an object',
+    'a blurry phone camera photo',
+  ];
   const ERKENNER = 'onnx-community/dfine_s_coco-ONNX'; // Gegenstände, COCO-80, q8 ~11 MB (nano-Export liefert Doppel-Treffer)
-  const SCHWELLE_KI = 0.75; // Kompromiss: 0,70 markierte echtes Essen als KI, 0,85 ließ zu viele KI-Bilder durch
-  const SCHWELLE_UNKLAR = 0.40;
+  const SCHWELLE_SLOP = 0.75;
+  const SCHWELLE_UNKLAR = 0.55; // gewöhnliche Fotos liegen im Test um 0,5
   const HALTEZEIT_MS = 2500; // so lange bleibt ein abgedrückter Messwert stehen
   const MITTEL_MS = 2000; // Abzug mittelt mit den Live-Werten dieser letzten Zeitspanne, dämpft Ausreißer
 
@@ -171,11 +188,25 @@
   const sctx = szene.getContext('2d', { willReadFrequently: true });
 
   function stufe(p) {
-    return p >= SCHWELLE_KI ? 'KI' : p >= SCHWELLE_UNKLAR ? 'Unklar' : 'Nicht KI';
+    return p >= SCHWELLE_SLOP ? 'Slop' : p >= SCHWELLE_UNKLAR ? 'Unklar' : 'Kein Slop';
   }
   console.assert(
-    stufe(0.75) === 'KI' && stufe(0.74) === 'Unklar' && stufe(0.4) === 'Unklar' && stufe(0.39) === 'Nicht KI',
+    stufe(0.75) === 'Slop' && stufe(0.74) === 'Unklar' && stufe(0.55) === 'Unklar' && stufe(0.54) === 'Kein Slop',
     'Stufen-Logik kaputt'
+  );
+
+  // CLIP: Kosinus-Ähnlichkeit × 100, Softmax über alle Texte; Slop = Anteil der ersten `anzahlSlop` Texte.
+  const einheit = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  function slopAnteil(bildVektor, texte, anzahlSlop) {
+    const logits = texte.map((t) => 100 * t.reduce((a, x, i) => a + x * bildVektor[i], 0));
+    const m = Math.max(...logits);
+    const e = logits.map((x) => Math.exp(x - m));
+    return e.slice(0, anzahlSlop).reduce((a, b) => a + b) / e.reduce((a, b) => a + b);
+  }
+  console.assert(
+    slopAnteil([1, 0], [[1, 0], [0, 1]], 1) > 0.99 && slopAnteil([0, 1], [[1, 0], [0, 1]], 1) < 0.01 &&
+      Math.abs(slopAnteil(einheit([1, 1]), [[1, 0], [0, 1]], 1) - 0.5) < 1e-9,
+    'Slop-Logik kaputt'
   );
 
   // Ziel = kleinster Gegenstand, dessen Rahmen die Mitte (Fadenkreuz) enthält. Boxen relativ 0…1.
@@ -217,31 +248,42 @@
   const deutsch = (label) => DEUTSCH[label.toLowerCase().replaceAll(' ', '')] ?? label;
   console.assert(deutsch('dining table') === 'Tisch' && deutsch('cell phone') === 'Handy' && deutsch('xyz') === 'xyz', 'Namen kaputt');
 
-  $('striche').style.cssText = `--ki: ${SCHWELLE_KI}; --unklar: ${SCHWELLE_UNKLAR}`;
+  $('striche').style.cssText = `--slop: ${SCHWELLE_SLOP}; --unklar: ${SCHWELLE_UNKLAR}`;
 
   const status = (text) => { $('status').textContent = text; };
 
   // --- Erkennung -----------------------------------------------------------
-  let klassifikator = null;
-  const bereit = pipeline('image-classification', MODELL, {
-    dtype: 'int8',
+  let klassifikator = null; // { proc, vision, texte }
+  const fortschritt = {}; // je .onnx-Datei (Bild- und Textmodell)
+  const laden = {
+    dtype: 'q8',
     progress_callback: (p) => {
-      if (p.status === 'progress' && p.name === MODELL && p.file.endsWith('.onnx')) status(`Modell lädt … ${Math.round(p.progress)} %`);
+      if (p.status !== 'progress' || !p.file.endsWith('.onnx')) return;
+      fortschritt[p.file] = p.progress;
+      status(`Modell lädt … ${Math.round(Object.values(fortschritt).reduce((a, b) => a + b) / 2)} %`);
     },
-  }).then(
-    (k) => { klassifikator = k; status('Bereit'); $('abzug').disabled = false; },
-    (e) => { console.error(e); status('Modell konnte nicht laden – Netz prüfen und neu laden'); }
-  );
+  };
+  // Textmodell nur einmal beim Start: die Beschreibungen werden zu festen Vektoren.
+  const bereit = Promise.all([
+    AutoTokenizer.from_pretrained(MODELL), AutoProcessor.from_pretrained(MODELL),
+    CLIPTextModelWithProjection.from_pretrained(MODELL, laden), CLIPVisionModelWithProjection.from_pretrained(MODELL, laden),
+  ]).then(async ([tok, proc, text, vision]) => {
+    const { text_embeds: t } = await text(tok([...SLOP_TEXTE, ...NORMAL_TEXTE], { padding: true, truncation: true }));
+    const d = t.dims[1];
+    const texte = [...Array(t.dims[0])].map((_, i) => einheit([...t.data.subarray(i * d, (i + 1) * d)]));
+    klassifikator = { proc, vision, texte };
+    status('Bereit');
+    $('abzug').disabled = false;
+  }).catch((e) => { console.error(e); status('Modell konnte nicht laden – Netz prüfen und neu laden'); });
 
   // Gegenstandserkennung ist Beiwerk: fällt sie aus, misst das Gerät trotzdem.
   let erkenner = null;
   pipeline('object-detection', ERKENNER, { dtype: 'q8' }).then((e) => { erkenner = e; }, console.error);
 
   // Engine tauschen (z. B. Cloud-Dienst): nur diese Funktion ersetzen. Canvas rein, 0…1 raus.
-  // Das Modell hat einen einzigen Ausgang (Sigmoid = KI), die Pipeline würde Softmax rechnen – daher direkt.
-  async function kiWahrscheinlichkeit(canvas) {
-    const { logits } = await klassifikator.model(await klassifikator.processor(RawImage.fromCanvas(canvas)));
-    return 1 / (1 + Math.exp(-logits.data[0]));
+  async function slopWert(canvas) {
+    const { image_embeds } = await klassifikator.vision(await klassifikator.proc(RawImage.fromCanvas(canvas)));
+    return slopAnteil(einheit([...image_embeds.data]), klassifikator.texte, SLOP_TEXTE.length);
   }
 
   // Eigene Auswertung statt erkenner(…): transformers.js rechnet D-FINE wie DETR (Softmax, letzte Klasse = Hintergrund),
@@ -276,7 +318,7 @@
     const r = kette.then(async () => {
       const { abbild, messfeld } = zeichnen();
       const objekte = await gegenstaende();
-      return { p: await kiWahrscheinlichkeit(messfeld), objekte, abbild };
+      return { p: await slopWert(messfeld), objekte, abbild };
     });
     kette = r.catch(() => {});
     return r;
@@ -297,19 +339,22 @@
     const { videoWidth: vb, videoHeight: vh } = video;
     const skala = Math.max(b / vb, h / vh);
     const seite = (0.5 * Math.min(b, h)) / skala;
-    // 440 px = kurze Kante, auf die das Modell skaliert, bevor es mittig 384 px ausschneidet.
-    ctx.drawImage(video, (vb - seite) / 2, (vh - seite) / 2, seite, seite, 0, 0, 440, 440);
+    // 224 px = Eingabegröße von CLIP, so wird nichts mehr beschnitten.
+    ctx.drawImage(video, (vb - seite) / 2, (vh - seite) / 2, seite, seite, 0, 0, 224, 224);
     const [sw, sh] = [b / skala, h / skala];
     szeneZeichnen(video, (vb - sw) / 2, (vh - sh) / 2, sw, sh);
     return { abbild: { x: 0, y: 0, b, h }, messfeld: leinwand };
   }
   function bildZeichnen() {
     const { naturalWidth: nb, naturalHeight: nh } = bild;
-    szeneZeichnen(bild, 0, 0, nb, nh); // ganzes Bild unverzerrt, dient auch als Messfeld
+    szeneZeichnen(bild, 0, 0, nb, nh);
+    // Messfeld = mittleres Quadrat direkt auf 224 px (wie CLIP es ausschneidet); über 640 px skaliert wich der Wert ab.
+    const q = Math.min(nb, nh);
+    ctx.drawImage(bild, (nb - q) / 2, (nh - q) / 2, q, q, 0, 0, 224, 224);
     // object-fit: contain – Bild liegt mittig mit Rand.
     const { width: b, height: h } = sucher.getBoundingClientRect();
     const skala = Math.min(b / nb, h / nh);
-    return { abbild: { x: (b - nb * skala) / 2, y: (h - nh * skala) / 2, b: nb * skala, h: nh * skala }, messfeld: szene };
+    return { abbild: { x: (b - nb * skala) / 2, y: (h - nh * skala) / 2, b: nb * skala, h: nh * skala }, messfeld: leinwand };
   }
 
   // --- Anzeige & Stimme ----------------------------------------------------
@@ -438,7 +483,7 @@
       const m = await messen(kamera ? fadenkreuzZeichnen : bildZeichnen);
       if (kamera) m.p = mittelwert(m.p, liveWerte, Date.now());
       zeigen(m, true);
-      if (m.p >= SCHWELLE_KI) rufen();
+      if (m.p >= SCHWELLE_SLOP) rufen();
     } catch (e) {
       console.error(e);
       status('Messung fehlgeschlagen');

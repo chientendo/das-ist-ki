@@ -3,7 +3,9 @@
 ## Was ist das?
 
 Ein Handmessgerät im Geist von Radarpistole und Wärmebildkamera: Man zielt mit dem Fadenkreuz
-auf etwas im Raum, das Gerät zeigt live an, wie „KI-generiert“ es wirkt. Beim Abdrücken wird
+auf etwas im Raum, das Gerät zeigt live an, wie sehr es nach **AI-Slop** aussieht (glatt,
+generisch, kitschig, Stockfoto-Ästhetik). Gemessen wird der Stil, nicht die Herkunft – die lässt
+sich durch eine Kamera nicht zuverlässig bestimmen (Tests Dez. 2026). Beim Abdrücken wird
 gemessen – über der Schwelle ruft eine Stimme **„Das ist KI!“**.
 
 Projekt im Kurs BK30 „Truly New Bauhaus“ (HTW). Ausstellungsstück, Werkzeug und Kommentar
@@ -18,21 +20,23 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
 | `das-ist-ki.m4a` | Der Ruf (eigene Aufnahme, Stille geschnitten, normalisiert). Fehlt sie oder blockt der Browser, spricht die Browser-Stimme |
 | `AGENTS.md` | Diese Datei. `CLAUDE.md` verweist nur hierher |
 
-- **Erkennung:** `buildborderless/CommunityForensics-DeepfakeDet-ViT` (ViT-S 384, ein Ausgang =
-  Sigmoid „KI“) über transformers.js vom CDN, `dtype: "int8"` (~22 MB), Lizenz MIT. Wird direkt über
-  `model`/`processor` aufgerufen, weil die Pipeline Softmax rechnen würde. Nicht die kaputte
-  `onnx-community/…-ONNX`-Fassung nehmen (alte Gewichte, liefert ~50/50). Vorher: SMOGY (Swin,
-  CC BY-NC) – im Vergleich (Dez. 2026, simuliert abgefilmt) 5 von 12 echten Fotos als KI,
-  CommunityForensics 0 von 12; dafür erkennt es weniger KI-Bilder (abgefilmt 4 von 10 statt 9 von 10).
-- **Engine tauschen** (z. B. Cloud-Dienst): nur die Funktion `kiWahrscheinlichkeit()` in
+- **Slop-Messung:** CLIP `Xenova/clip-vit-base-patch32` (q8, Bild ~89 MB + Text ~65 MB) über
+  transformers.js vom CDN. Das Fadenkreuz-Bild wird mit den Beschreibungen `SLOP_TEXTE` und
+  `NORMAL_TEXTE` oben im Skript verglichen (Kosinus × 100, Softmax); Slop = Anteil der Slop-Texte.
+  Die Texte sind Gestaltungsmaterial – frei ändern, am Gerät testen. Textvektoren einmal beim Start.
+  Test (Dez. 2026, simuliert abgefilmt, ab 0,75): 7 von 10 KI-Bildern, 2 von 12 echten Fotos
+  (glatte Stock-Porträts – gewollt), 1 von 12 Alltagsfotos (COCO). ~0,3 s pro Messung.
+  Vorher: KI-Detektoren (SMOGY, CommunityForensics) – abgefilmt entweder viele Fehlalarme oder
+  wenig Treffer. CLIP B/16 war abgefilmt schlechter als B/32.
+- **Engine tauschen** (z. B. Cloud-Dienst): nur die Funktion `slopWert()` in
   `index.html` ersetzen. Sie bekommt ein Canvas und gibt 0…1 zurück.
-- **Stufen:** `SCHWELLE_KI` (0,75) und `SCHWELLE_UNKLAR` (0,40) oben im Skript; die Skala-Zonen
-  folgen automatisch. 0,75 als Kompromiss: 0,70 (mit SMOGY) markierte echtes Essen als KI, 0,85 ließ zu viele KI-Bilder durch.
+- **Stufen:** `SCHWELLE_SLOP` (0,75) und `SCHWELLE_UNKLAR` (0,55, gewöhnliche Fotos liegen um 0,5)
+  oben im Skript; die Skala-Zonen folgen automatisch.
   Beim Abdrücken mit Kamera wird die frische Messung mit den Live-Werten der letzten `MITTEL_MS`
   (2 s) gemittelt – kostet keine Extra-Messung.
-  ≥ KI → „KI“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „UNKLAR“, sonst „NICHT KI“.
-- **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin, gezeichnet auf 440 px; das
-  Modell schneidet mittig 384 px aus), bei Upload das ganze Bild unverzerrt.
+  ≥ SLOP → „Slop“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „Unklar“, sonst „Kein Slop“.
+- **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin), bei Upload das mittlere
+  Quadrat. Beides direkt auf 224 px gezeichnet (CLIP-Eingabe) – über 640 px skaliert wich der Wert ab.
 - **Gegenstände:** `onnx-community/dfine_s_coco-ONNX` (D-FINE S, COCO 80 Klassen, `q8` ~11 MB) läuft
   auf dem sichtbaren Sucher-Ausschnitt. Nur der kleinste Gegenstand unter der
   Fadenkreuz-Mitte bekommt einen Rahmen mit deutschem Namen (`DEUTSCH`), der Name steht auch über
@@ -43,7 +47,7 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
   Tastatur meldet (Pi-Taster, USB-Fußschalter, Bluetooth-Auslöser).
 - **Look:** Designsprache Dieter Rams / Braun – warmes Gehäusegrau, Sucher als dunkles Fenster,
   Helvetica in 400/500, runde Tasten mit Beschriftung darunter. **Eine** Signalfarbe (Orange
-  `#d64c18`) nur für Abzug, KI-Zone der Skala und Stufe „KI“. Signatur: Senderskala 0–100 mit
+  `#d64c18`) nur für Abzug, Slop-Zone der Skala und Stufe „Slop“. Signatur: Senderskala 0–100 mit
   Nadel. Live-Wert grau, abgedrückter Wert schwarz. Keine weiteren Farben ohne Grund.
 
 ## Starten & Testen
@@ -53,12 +57,12 @@ python3 -m http.server 8000
 ```
 
 Dann `http://localhost:8000`. Kamera braucht HTTPS oder `localhost`. Beim ersten Start laden die
-Modelle einmal (~22 MB + ~11 MB), danach liegen sie im Browser-Cache.
+Modelle einmal (~154 MB + ~11 MB), danach liegen sie im Browser-Cache.
 
-Selbsttest: Beim Laden prüft `console.assert` Stufen-, Ziel-, Namens- und Mittelwert-Logik. Konsole
+Selbsttest: Beim Laden prüft `console.assert` Stufen-, Slop-, Ziel-, Namens- und Mittelwert-Logik. Konsole
 muss bis auf die 404 für `tokenizer_config.json` (transformers.js sucht sie, die Modelle haben keine)
-fehlerfrei sein. Upload ohne Kamera testen: echtes Foto → eher „NICHT KI“, KI-Bild → eher „KI“.
-Der Detektor irrt trotzdem, vor allem bei abgefilmten Dingen – kein Modell ist dafür trainiert.
+fehlerfrei sein. Upload ohne Kamera testen: gewöhnliches Foto → eher „Kein Slop“/„Unklar“, glattes KI-Bild →
+eher „Slop“. Das ist ein Geschmacksurteil über Beschreibungen, keine Herkunftsprüfung.
 
 Hinweis: Das Projekt liegt auf einem externen Laufwerk. Der Server muss aus einer Shell mit
 Laufwerkszugriff gestartet werden (sonst scheitert `http.server` an `getcwd`).
