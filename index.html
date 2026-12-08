@@ -3,104 +3,140 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#e4e2dc">
 <title>Das ist KI!</title>
 <link rel="icon" href="data:,">
 <style>
+  /* Designsprache: Dieter Rams / Braun – warmes Gehäusegrau, dunkles Fenster, eine Signalfarbe. */
   :root {
-    --rot: #d7262b; --gelb: #f2c230; --blau: #1c4fa0; --schwarz: #111; --papier: #f1ede4;
-    --farbe: var(--papier);
-    font-family: "Futura", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+    --gehaeuse: #e4e2dc; --taste: #f3f2ee; --fenster: #161615;
+    --text: #1d1d1b; --text-2: #57544e; --text-3: #68645d; --linie: rgb(29 29 27 / .1);
+    --signal: #d64c18; --signal-text: #a8380d;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: var(--text);
   }
   * { box-sizing: border-box; margin: 0; }
   [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
-    background: var(--papier); color: var(--schwarz); overflow: hidden;
-    display: grid; grid-template: "kopf" auto "sucher" 1fr "anzeige" auto "knoepfe" auto / 1fr;
+    background: var(--gehaeuse); overflow: hidden;
+    display: grid; grid-template: "kopf" auto "sucher" 1fr "anzeige" auto "tasten" auto / 1fr;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   @media (orientation: landscape) and (min-width: 700px) {
-    body { grid-template: "kopf kopf" auto "sucher anzeige" 1fr "sucher knoepfe" auto / 1fr 24rem; }
+    body { grid-template: "kopf kopf" auto "sucher anzeige" 1fr "sucher tasten" auto / 1fr 384px; }
+    #anzeige { align-self: end; }
   }
 
-  header {
-    grid-area: kopf; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-    background: var(--schwarz); color: var(--papier); padding: .6rem 1rem;
-  }
-  h1 { font-size: 1.1rem; letter-spacing: .04em; white-space: nowrap; display: flex; align-items: center; gap: .5rem; }
-  h1::before { content: ""; width: .9rem; height: .9rem; border-radius: 50%; background: var(--rot); }
-  #status { font-size: .85rem; opacity: .8; text-align: right; }
+  header { grid-area: kopf; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px 20px 12px; }
+  h1 { font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap; }
+  #status { font-size: 13px; line-height: 20px; color: var(--text-2); text-align: right; }
 
-  #sucher { grid-area: sucher; position: relative; background: var(--schwarz); container-type: size; min-height: 0; }
+  #sucher {
+    grid-area: sucher; position: relative; min-height: 0; margin: 0 16px;
+    background: var(--fenster); border-radius: 16px; overflow: hidden; container-type: size;
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / .5);
+  }
   #sucher video, #sucher img { position: absolute; inset: 0; width: 100%; height: 100%; }
   #sucher video { object-fit: cover; }
   #sucher img { object-fit: contain; }
   #fadenkreuz {
+    --rahmen: rgb(255 255 255 / .75);
     position: absolute; left: 50%; top: 50%; translate: -50% -50%;
-    width: 50cqmin; aspect-ratio: 1; border: 3px solid var(--farbe); pointer-events: none;
+    width: 50cqmin; aspect-ratio: 1; border: 1.5px solid var(--rahmen); border-radius: 4px; pointer-events: none;
+    transition: border-color 180ms var(--ease);
   }
   #fadenkreuz::before {
     content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%;
-    width: 12%; aspect-ratio: 1; border-radius: 50%; background: var(--farbe);
+    width: 12px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--rahmen);
   }
+  [data-stufe="KI"] #fadenkreuz { --rahmen: var(--signal); }
   #hinweis {
-    position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
-    color: var(--papier); padding: 2rem; font-size: 1.1rem; line-height: 1.5;
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; text-align: center;
+    font-size: 13px; line-height: 20px; color: rgb(255 255 255 / .7);
   }
 
-  #anzeige { grid-area: anzeige; padding: 1rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; align-content: end; gap: 1rem; }
-  #wert { white-space: nowrap; display: flex; align-items: baseline; gap: .4rem; font-variant-numeric: tabular-nums; }
-  #zahl { font-size: clamp(4rem, 20vw, 8.5rem); font-weight: 700; line-height: .85; }
-  .einheit { font-size: 1.2rem; font-weight: 700; }
-  #urteil {
-    background: var(--schwarz); color: var(--papier); font-weight: 700; font-size: 1.3rem;
-    padding: .6rem .9rem; letter-spacing: .05em; white-space: nowrap;
-  }
+  #anzeige { grid-area: anzeige; padding: 24px 20px 0; }
+  #messwert { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  #wert { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #zahl { font-size: clamp(64px, 22vw, 112px); line-height: 1; font-weight: 400; letter-spacing: -0.03em; color: var(--text-2); transition: color 180ms var(--ease); }
+  body:not([data-stufe]) #zahl { color: var(--text-3); }
+  .gehalten #zahl { color: var(--text); }
+  .einheit { font-size: 15px; color: var(--text-2); }
+  #urteil { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+  [data-stufe="KI"] #urteil { color: var(--signal-text); }
 
-  [data-stufe="KI"] { --farbe: var(--rot); }
-  [data-stufe="UNKLAR"] { --farbe: var(--gelb); }
-  [data-stufe="NICHT KI"] { --farbe: var(--blau); }
-  [data-stufe] #urteil { background: var(--farbe); }
-  [data-stufe="UNKLAR"] #urteil { color: var(--schwarz); }
-  .abgedrueckt #anzeige { animation: blitz .5s ease-out; }
-  @keyframes blitz { from { background: var(--farbe); } }
-  @media (prefers-reduced-motion: reduce) { .abgedrueckt #anzeige { animation: none; outline: 6px solid var(--farbe); outline-offset: -6px; } }
-
-  nav { grid-area: knoepfe; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; padding: 0 1rem 1rem; }
-  button, .knopf {
-    font: inherit; font-weight: 700; font-size: 1rem; border: 0; cursor: pointer;
-    padding: .9rem 1rem; text-align: center; color: var(--papier);
+  /* Senderskala: Teilstriche alle 5, lange alle 10; Zonen 40–70 grau, ab 70 Signalfarbe. */
+  #skala { position: relative; height: 40px; margin-top: 16px; container-type: inline-size; }
+  #striche {
+    position: absolute; left: 0; right: 0; top: 0; height: 12px; border-right: 1px solid var(--text-2);
+    background:
+      repeating-linear-gradient(to right, var(--text-2) 0 1px, transparent 1px 10%) top / 100% 12px no-repeat,
+      repeating-linear-gradient(to right, var(--text-3) 0 1px, transparent 1px 5%) top / 100% 6px no-repeat;
   }
-  #kamera { background: var(--blau); }
-  .knopf { background: var(--gelb); color: var(--schwarz); }
-  #abzug { width: 5.5rem; aspect-ratio: 1; border-radius: 50%; background: var(--rot); font-size: 1.05rem; }
-  button:disabled { opacity: .35; cursor: default; }
-  button:focus-visible, .knopf:focus-within { outline: 3px solid var(--schwarz); outline-offset: 3px; }
+  #striche::before, #striche::after { content: ""; position: absolute; top: 14px; height: 2px; }
+  #striche::before { left: 40%; width: 30%; background: var(--text-3); }
+  #striche::after { left: 70%; right: 0; background: var(--signal); }
+  #ziffern span {
+    position: absolute; top: 20px; translate: -50% 0;
+    font-size: 12px; line-height: 16px; color: var(--text-3); font-variant-numeric: tabular-nums;
+  }
+  #nadel {
+    position: absolute; left: -1px; top: -4px; width: 2px; height: 20px; background: var(--text); pointer-events: none;
+    transform: translateX(calc(var(--p, 0) * 100cqw)); transition: transform 300ms var(--ease);
+  }
+  body:not([data-stufe]) #nadel { opacity: 0; }
+
+  nav { grid-area: tasten; display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; padding: 24px 20px 20px; }
+  .taste {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    background: none; border: 0; padding: 0; cursor: pointer;
+    font: inherit; font-size: 13px; line-height: 16px; color: var(--text-2);
+  }
+  .taste::before {
+    content: ""; width: 56px; height: 56px; border-radius: 50%; background: var(--taste);
+    box-shadow: 0 1px 2px rgb(0 0 0 / .14), inset 0 -2px 0 rgb(0 0 0 / .06);
+    transition: transform 120ms var(--ease), background-color 120ms var(--ease);
+  }
+  .taste:hover::before { background-color: #fbfaf7; }
+  .taste:active::before { transform: scale(.97); }
+  #abzug::before { width: 72px; height: 72px; background: var(--signal); }
+  #abzug:hover::before { background-color: #e0531c; }
+  .taste:disabled { cursor: default; opacity: .4; }
+  .taste:focus-visible, .taste:focus-within { outline: 2px solid var(--text); outline-offset: 4px; border-radius: 8px; }
+  .unsichtbar { position: absolute; width: 1px; height: 1px; opacity: 0; }
 </style>
 </head>
 <body>
   <header>
-    <h1>DAS IST KI!</h1>
+    <h1>Das ist KI!</h1>
     <p id="status" role="status">Modell lädt …</p>
   </header>
 
   <div id="sucher">
     <video id="video" playsinline muted hidden></video>
     <img id="bild" alt="Hochgeladenes Bild" hidden>
-    <div id="fadenkreuz" hidden></div>
-    <p id="hinweis">Kamera starten oder Bild wählen.<br>Zielen, abdrücken – Tippen, Leertaste oder Enter.</p>
+    <div id="fadenkreuz"></div>
+    <p id="hinweis">Kamera oder Bild wählen<br>Zielen und abdrücken: Tippen, Leertaste oder Enter</p>
   </div>
 
   <section id="anzeige" aria-live="polite" aria-label="Messwert">
-    <div id="wert"><span id="zahl">--</span><span class="einheit">% KI</span></div>
-    <div id="urteil">BEREIT</div>
+    <div id="messwert">
+      <div id="wert"><span id="zahl">0</span><span class="einheit">% KI</span></div>
+      <div id="urteil">Keine Messung</div>
+    </div>
+    <div id="skala" aria-hidden="true">
+      <div id="striche"></div>
+      <div id="ziffern"><span style="left:0">0</span><span style="left:20%">20</span><span style="left:40%">40</span><span style="left:60%">60</span><span style="left:80%">80</span><span style="left:100%">100</span></div>
+      <div id="nadel"></div>
+    </div>
   </section>
 
   <nav>
-    <button id="kamera" type="button">Kamera</button>
-    <button id="abzug" type="button" disabled>Messen</button>
-    <label class="knopf">Bild<input id="datei" type="file" accept="image/*" hidden></label>
+    <button id="kamera" class="taste" type="button">Kamera</button>
+    <button id="abzug" class="taste" type="button" disabled>Messen</button>
+    <label class="taste">Bild<input id="datei" class="unsichtbar" type="file" accept="image/*"></label>
   </nav>
 
   <canvas id="leinwand" width="224" height="224" hidden></canvas>
@@ -119,10 +155,10 @@
   const ctx = leinwand.getContext('2d', { willReadFrequently: true });
 
   function stufe(p) {
-    return p >= SCHWELLE_KI ? 'KI' : p >= SCHWELLE_UNKLAR ? 'UNKLAR' : 'NICHT KI';
+    return p >= SCHWELLE_KI ? 'KI' : p >= SCHWELLE_UNKLAR ? 'Unklar' : 'Nicht KI';
   }
   console.assert(
-    stufe(0.7) === 'KI' && stufe(0.69) === 'UNKLAR' && stufe(0.4) === 'UNKLAR' && stufe(0.39) === 'NICHT KI',
+    stufe(0.7) === 'KI' && stufe(0.69) === 'Unklar' && stufe(0.4) === 'Unklar' && stufe(0.39) === 'Nicht KI',
     'Stufen-Logik kaputt'
   );
 
@@ -137,7 +173,7 @@
     },
   }).then(
     (k) => { klassifikator = k; status('Bereit'); $('abzug').disabled = false; },
-    (e) => { console.error(e); status('Modell konnte nicht laden – Netz prüfen und neu laden.'); }
+    (e) => { console.error(e); status('Modell konnte nicht laden – Netz prüfen und neu laden'); }
   );
 
   // Engine tauschen (z. B. Cloud-Dienst): nur diese Funktion ersetzen. Canvas rein, 0…1 raus.
@@ -167,9 +203,9 @@
   function zeigen(p, abgedrueckt = false) {
     $('zahl').textContent = Math.round(p * 100);
     $('urteil').textContent = stufe(p);
+    $('nadel').style.setProperty('--p', p);
     document.body.dataset.stufe = stufe(p);
-    document.body.classList.remove('abgedrueckt');
-    if (abgedrueckt) { void document.body.offsetWidth; document.body.classList.add('abgedrueckt'); } // Animation neu starten
+    document.body.classList.toggle('gehalten', abgedrueckt); // Live-Wert grau, gemessener Wert schwarz
   }
 
   const ruf = new Audio('das-ist-ki.mp3');
@@ -201,7 +237,7 @@
   function zeigeQuelle(neu) {
     modus = neu;
     video.hidden = neu !== 'kamera';
-    fadenkreuz.hidden = neu !== 'kamera';
+    fadenkreuz.hidden = neu === 'bild';
     bild.hidden = neu !== 'bild';
     hinweis.hidden = neu !== 'aus';
   }
@@ -212,7 +248,7 @@
     } catch (e) {
       console.error(e);
       status(location.protocol === 'https:' || location.hostname === 'localhost'
-        ? 'Keine Kamera – Zugriff erlaubt?' : 'Kamera braucht HTTPS.');
+        ? 'Keine Kamera – Zugriff erlaubt?' : 'Kamera braucht HTTPS');
       return;
     }
     video.srcObject = strom;
@@ -253,7 +289,7 @@
       if (p >= SCHWELLE_KI) rufen();
     } catch (e) {
       console.error(e);
-      status('Messung fehlgeschlagen.');
+      status('Messung fehlgeschlagen');
     }
     haltenBis = Date.now() + HALTEZEIT_MS;
   }
@@ -272,8 +308,9 @@
     kameraStopp();
     URL.revokeObjectURL(bild.src);
     bild.src = URL.createObjectURL(datei);
-    try { await bild.decode(); } catch { status('Bild nicht lesbar.'); return; }
+    try { await bild.decode(); } catch { status('Bild nicht lesbar'); return; }
     zeigeQuelle('bild');
+    status('Bild');
     abdruecken();
   });
 
