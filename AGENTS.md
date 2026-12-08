@@ -28,7 +28,10 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
 - **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin), bei Upload das ganze Bild.
 - **Abzug:** Tippen/Klicken, Leertaste oder Enter. So passt jeder Knopf, der sich als
   Tastatur meldet (Pi-Taster, USB-Fußschalter, Bluetooth-Auslöser).
-- **Look:** Bauhaus-Messgerät – Rot/Gelb/Blau/Schwarz auf Papierweiß, Grotesk, große Ziffern.
+- **Look:** Designsprache Dieter Rams / Braun – warmes Gehäusegrau, Sucher als dunkles Fenster,
+  Helvetica in 400/500, runde Tasten mit Beschriftung darunter. **Eine** Signalfarbe (Orange
+  `#d64c18`) nur für Abzug, KI-Zone der Skala und Stufe „KI“. Signatur: Senderskala 0–100 mit
+  Nadel. Live-Wert grau, abgedrückter Wert schwarz. Keine weiteren Farben ohne Grund.
 
 ## Starten & Testen
 
