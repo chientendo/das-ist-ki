@@ -15,7 +15,7 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
 | Datei | Zweck |
 |---|---|
 | `index.html` | Die ganze App: HTML, CSS, JS (ES-Module), kein Build-Schritt |
-| `das-ist-ki.mp3` | Optional. Eigene Aufnahme des Rufs. Fehlt sie, spricht die Browser-Stimme |
+| `das-ist-ki.m4a` | Der Ruf (eigene Aufnahme, Stille geschnitten, normalisiert). Fehlt sie oder blockt der Browser, spricht die Browser-Stimme |
 | `AGENTS.md` | Diese Datei. `CLAUDE.md` verweist nur hierher |
 
 - **Erkennung:** `onnx-community/SMOGY-Ai-images-detector-ONNX` (Swin, Labels `artificial`/`human`)
@@ -26,6 +26,8 @@ ist gewollt und Teil der Aussage – nicht „wegfixen“.
 - **Stufen:** `SCHWELLE_KI` (0,70) und `SCHWELLE_UNKLAR` (0,40) oben im Skript.
   ≥ KI → „KI“ (+ Stimme beim Abdrücken), ≥ UNKLAR → „UNKLAR“, sonst „NICHT KI“.
 - **Gemessen wird nur das Fadenkreuz** (mittleres Quadrat, 50 vmin), bei Upload das ganze Bild.
+  Die Lupe oben links im Sucher ist die Mess-Leinwand selbst (224×224) – sie zeigt genau, was
+  das Modell bewertet, und friert während eines gehaltenen Messwerts ein.
 - **Abzug:** Tippen/Klicken, Leertaste oder Enter. So passt jeder Knopf, der sich als
   Tastatur meldet (Pi-Taster, USB-Fußschalter, Bluetooth-Auslöser).
 - **Look:** Designsprache Dieter Rams / Braun – warmes Gehäusegrau, Sucher als dunkles Fenster,
@@ -42,8 +44,7 @@ python3 -m http.server 8000
 Dann `http://localhost:8000`. Kamera braucht HTTPS oder `localhost`. Beim ersten Start lädt das
 Modell einmal (~93 MB), danach liegt es im Browser-Cache.
 
-Selbsttest: Beim Laden prüft `console.assert` die Stufen-Logik. Konsole muss fehlerfrei sein –
-bis auf den 404 für `das-ist-ki.mp3`, solange die Aufnahme fehlt.
+Selbsttest: Beim Laden prüft `console.assert` die Stufen-Logik. Konsole muss fehlerfrei sein.
 Upload ohne Kamera testen: echtes Foto → eher „NICHT KI“, KI-Bild → eher „KI“. Der Detektor irrt
 oft (Stichprobe Dez. 2026: 3 von 5 KI-Bildern erkannt, 1 von 2 echten Fotos als KI markiert).
 

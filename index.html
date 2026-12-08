@@ -52,6 +52,13 @@
     width: 12px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--rahmen);
   }
   [data-stufe="KI"] #fadenkreuz { --rahmen: var(--signal); }
+  /* Lupe: zeigt genau das Messfeld, das das Modell gerade bewertet. */
+  #leinwand {
+    position: absolute; top: 12px; left: 12px; width: 28cqmin; aspect-ratio: 1; pointer-events: none;
+    border: 1.5px solid rgb(255 255 255 / .75); border-radius: 8px; background: var(--fenster);
+    transition: border-color 180ms var(--ease);
+  }
+  [data-stufe="KI"] #leinwand { border-color: var(--signal); }
   #hinweis {
     position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; text-align: center;
     font-size: 13px; line-height: 20px; color: rgb(255 255 255 / .7);
@@ -118,6 +125,7 @@
     <video id="video" playsinline muted hidden></video>
     <img id="bild" alt="Hochgeladenes Bild" hidden>
     <div id="fadenkreuz"></div>
+    <canvas id="leinwand" width="224" height="224" role="img" aria-label="Messfeld: was gerade bewertet wird" hidden></canvas>
     <p id="hinweis">Kamera oder Bild wählen<br>Zielen und abdrücken: Tippen, Leertaste oder Enter</p>
   </div>
 
@@ -139,7 +147,6 @@
     <label class="taste">Bild<input id="datei" class="unsichtbar" type="file" accept="image/*"></label>
   </nav>
 
-  <canvas id="leinwand" width="224" height="224" hidden></canvas>
 
 <script type="module">
   // shortcut: transformers.js kommt vom CDN, also nur mit Netz beim ersten Laden; fürs Pi-Messgerät lokal ablegen.
@@ -208,12 +215,13 @@
     document.body.classList.toggle('gehalten', abgedrueckt); // Live-Wert grau, gemessener Wert schwarz
   }
 
-  const ruf = new Audio('das-ist-ki.mp3');
-  let mp3Da = false;
-  ruf.addEventListener('canplaythrough', () => { mp3Da = true; }, { once: true });
+  const ruf = new Audio('das-ist-ki.m4a');
 
   function rufen() {
-    if (mp3Da) { ruf.currentTime = 0; ruf.play().catch(() => {}); return; }
+    ruf.currentTime = 0;
+    ruf.play().catch(sprechen); // fehlt die Aufnahme oder blockt der Browser: Browser-Stimme
+  }
+  function sprechen() {
     const u = new SpeechSynthesisUtterance('Das ist KI!');
     u.lang = 'de-DE'; u.pitch = 1.4; u.rate = 1.15; // Ausrufeton, so gut die Browser-Stimme kann
     speechSynthesis.cancel();
@@ -225,7 +233,8 @@
   function tonEntsperren() {
     if (entsperrt) return;
     entsperrt = true;
-    ruf.load();
+    ruf.muted = true; // stumm einmal abspielen, damit iOS spätere Rufe ohne Geste erlaubt
+    ruf.play().then(() => ruf.pause(), () => {}).finally(() => { ruf.muted = false; });
     speechSynthesis.speak(new SpeechSynthesisUtterance(''));
   }
 
@@ -240,7 +249,15 @@
     fadenkreuz.hidden = neu === 'bild';
     bild.hidden = neu !== 'bild';
     hinweis.hidden = neu !== 'aus';
+    leinwand.hidden = neu === 'aus';
   }
+
+  // Lupe flüssig halten: Messfeld jedes Bild neu zeichnen, außer während ein Messwert steht.
+  // Das Modell liest die Leinwand synchron beim Start jeder Messung, das Neuzeichnen stört also nicht.
+  (function lupe() {
+    if (modus === 'kamera' && video.readyState >= 2 && Date.now() > haltenBis) fadenkreuzZeichnen();
+    requestAnimationFrame(lupe);
+  })();
 
   async function kameraStart() {
     try {
